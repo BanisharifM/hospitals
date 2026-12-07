@@ -2056,6 +2056,7 @@ ccn,domains,source
 061343,keefememorial.com,osm
 061343,keefemh.org,sutton
 061343,keefemh.org docshttps www.docshttps,tpafs
+061344,www.mountain.commonspirit.org,inferred
 061344,commonspirit.org,osm
 062009,kindredhospitals.com,osm
 062009,kindredhospitals.com,tpafs
@@ -4949,6 +4950,7 @@ ccn,domains,source
 171385,coffeyhealth.org,tpafs
 171386,mchswecare.com,osm
 171387,crmcinc.org,osm
+171388,bobwilsonhospital.org,inferred
 171388,commonspirit.org,osm
 172004,kpcph.com,sutton
 172004,kpcph.com,tpafs
@@ -11900,6 +11902,7 @@ ccn,domains,source
 450804,texasorthopedic.com ehc.com,sutton
 450804,texasorthopedic.com ehc.com,tpafs
 450804,texasorthopedic.com,wikidata
+450808,northwesthillssurgical.com,inferred
 450808,ascension.org,osm
 450809,stdavids.com,sutton
 450809,stdavids.com ehc.com,tpafs
@@ -12489,6 +12492,7 @@ ccn,domains,source
 460001,intermountainhealthcare.org,sutton
 460001,intermountainhealthcare.org,tpafs
 460001,intermountainhealthcare.org,wikidata
+460003,mountain.commonspirit.org,inferred
 460003,commonspirit.org,osm
 460003,commonspirit.org,sutton
 460003,saltlakeregional.com commonspirit.org,wikidata
@@ -12543,6 +12547,7 @@ ccn,domains,source
 460039,intermountainhealth.org,osm
 460039,intermountainhealthcare.org,tpafs
 460039,intermountainhealthcare.org,wikidata
+460041,mountain.commonspirit.org,inferred
 460041,commonspirit.org,osm
 460041,commonspirit.org,sutton
 460041,davishospital.org steward.org,tpafs
@@ -13152,7 +13157,7 @@ ccn,domains,source
 501326,providence.org,tpafs
 501327,whmc.org,osm
 501327,whmc.org cloudinary.com,sutton
-501327,whmc.org whitmanhospital.org,wikidata
+501327,whitmanhospital.org whmc.org,wikidata
 501328,mvhealth.org,osm
 501328,goredde.com,sutton
 501329,peacehealth.org,osm

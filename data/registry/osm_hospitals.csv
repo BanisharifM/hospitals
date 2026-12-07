@@ -3976,7 +3976,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 471307,relation/7914032,Porter Medical Center,https://www.openstreetmap.org/relation/7914032,https://www.uvmhealth.org/locations/porter-medical-center,1.0
 474001,node/356557575,Brattleboro Retreat,https://www.openstreetmap.org/node/356557575,https://www.brattlebororetreat.org/,1.0
 474004,way/584926208,Vermont Psychiatric Care Hospital,https://www.openstreetmap.org/way/584926208,https://mentalhealth.vermont.gov/intervention-and-recovery/vermont-psychiatric-care-hospital,1.0
-480002,way/584493628,Governor Juan F. Luis Hospital and Medical Center,https://www.openstreetmap.org/way/584493628,https://jflusvi.org/,0.881
+480002,relation/22791927,Governor Juan F. Luis Hospital and Medical Center,https://www.openstreetmap.org/relation/22791927,https://jflusvi.org/,0.881
 490002,way/518462304,Russell County Hospital,https://www.openstreetmap.org/way/518462304,https://www.balladhealth.org/hospitals/russell-county-hospital-lebanon,1.0
 490004,way/517778184,Sentara RMH Medical Center,https://www.openstreetmap.org/way/517778184,https://www.sentara.com/harrisonburg-virginia/hospitalslocations/locations/sentara-rmh-medical-center.aspx,1.0
 490005,relation/2834661,ValleyHealth Winchester Medical Center,https://www.openstreetmap.org/relation/2834661,https://www.valleyhealthlink.com/our-locations/profile/winchester-medical-center/,0.763
