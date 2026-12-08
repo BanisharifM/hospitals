@@ -434,7 +434,7 @@ def test_no_rule_is_permanently_shadowed():
     broad rule wins every time and the specific one is dead weight."""
     rules = registry.load_system_rules()
     overrides = registry.load_overrides()
-    hospitals = pd.read_csv("data/registry/hospitals.csv", dtype=str, keep_default_na=False)
+    hospitals = pd.read_csv(registry.REG_DIR / "hospitals.csv", dtype=str, keep_default_na=False)
     hospitals = hospitals[~hospitals["ccn"].isin(overrides)]
 
     # \bmaryview\b|\bsouthside medical center\b (Bon Secours) is allowed to
@@ -454,3 +454,8 @@ def test_no_rule_is_permanently_shadowed():
     never_applies = [i for i in shadowed if not wins[i]]
     unexpected = [i for i in never_applies if rules[i][0].pattern not in allowed_dead]
     assert not unexpected, [(rules[i][0].pattern, rules[i][2]) for i in unexpected]
+
+
+def test_the_shadowed_rule_check_does_not_depend_on_the_working_folder(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    test_no_rule_is_permanently_shadowed()
