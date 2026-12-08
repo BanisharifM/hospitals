@@ -83,7 +83,7 @@ jobs:
           python3 scripts/dir_index.py data
           git add data data.json CATALOG.md
           git diff --cached --quiet || git commit -m "data: discovery run $(date -u +%F), cms-hpt.txt files"
-          git pull --rebase -X theirs origin main && git push
+          bash scripts/push_discovery.sh
       - name: Step 2 of 2, check every price-file link (HTTP HEAD; first-byte GET where HEAD is refused)
         run: python -m hpthub discover --stage prices --workers "$WORKERS"
         env:
@@ -95,7 +95,7 @@ jobs:
           python3 scripts/dir_index.py data
           git add data data.json CATALOG.md
           git diff --cached --quiet || git commit -m "data: discovery run $(date -u +%F), price files"
-          git pull --rebase -X theirs origin main && git push
+          bash scripts/push_discovery.sh
       # Publish dev (main) and prod at once; prod stays at its own branch.
       - uses: actions/configure-pages@v5
         id: pages

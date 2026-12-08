@@ -29,4 +29,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/registry/irs990_hospital_facilities.csv
           git commit -m "data: IRS 990 Schedule H hospital facilities" || exit 0
-          for i in 1 2 3 4; do git pull --rebase -X theirs origin main && git push && break; sleep $((i*10)); done
+          bash scripts/push_data.sh
