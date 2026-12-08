@@ -165,7 +165,7 @@ def dead_hosts(df: pd.DataFrame, min_files: int = 5) -> set[str]:
 # "wide" CSVs share the item columns across payers (~100 bytes per rate). JSON repeats
 # field names per payer (~200-500). Zip/gzip compress CSV/JSON roughly 10:1.
 BYTES_PER_PRICE = {"csv": (120, 220, 400), "json": (180, 300, 500), "zip": (12, 22, 40),
-                   "gz": (12, 22, 40), "xlsx": (15, 30, 60)}
+                   "gzip": (12, 22, 40), "xlsx": (15, 30, 60)}
 
 
 def price_totals(cat: pd.DataFrame) -> dict:
