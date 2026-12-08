@@ -32,6 +32,7 @@ import sys
 from collections import defaultdict
 import os
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from pathlib import Path
 
@@ -218,6 +219,28 @@ def check(sess, h, cross: list[tuple[str, str, float]], dom_states: dict[str, se
     return None
 
 
+def run_then_exit(main) -> None:
+    """Run main(), flush the output, then end the process at once with main's exit status.
+
+    A check stuck on a slow website would otherwise keep the interpreter alive: it joins every pool thread
+    before it exits, and the requests timeout limits a single read, not the whole check. The output files
+    are written and closed inside main(), so nothing is lost by skipping the normal shutdown. A failure in
+    main() still ends the process with a non-zero status."""
+    code = 0
+    try:
+        main()
+    except SystemExit as e:  # argparse errors and explicit exits keep their own status
+        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        if isinstance(e.code, str):
+            print(e.code, file=sys.stderr)  # sys.exit("message") prints it, as the interpreter would
+    except BaseException:  # noqa: BLE001 - report it, then still end the process
+        traceback.print_exc()
+        code = 1
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=32)
@@ -284,8 +307,7 @@ def main():
         for k in sorted(rows):
             w.writerow(rows[k])
     print(f"{len(found)} inferred leads -> {p}, evidence -> {ev}", flush=True)
-    os._exit(0)  # don't wait for checks still stuck on slow websites
 
 
 if __name__ == "__main__":
-    main()
+    run_then_exit(main)
