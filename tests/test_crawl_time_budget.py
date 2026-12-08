@@ -259,7 +259,7 @@ def test_the_slow_pass_uses_a_session_that_does_not_retry(monkeypatch):
 
     monkeypatch.setattr(http, "fetch_text", fake_fetch)
     discover.crawl(["slow.org"], workers=1)
-    assert made == [((), {}), ((), {"retries": 0})]
+    assert made == [((), {"retries": 1}), ((), {"retries": 0})]
 
 
 def test_the_page_that_comes_with_an_error_status_is_not_read(server, monkeypatch):
@@ -318,4 +318,31 @@ def test_a_file_read_from_the_second_host_is_not_recorded_as_timed_out(monkeypat
     res = discover.fetch_domain(object(), "a.org")
     assert res["domain"]["access_issue"] == "" and res["domain"]["found"] and res["domain"]["source"] == "live"
     assert len(res["entries"]) == 1
+    assert not discover.timed_out(res)
+
+
+def test_the_second_host_gets_only_the_time_the_first_left(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(discover.time, "monotonic", clock)
+    seen = []
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        seen.append((url, round(max_seconds), timeout[1]))
+        clock.now += 45
+        return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    discover.fetch_domain(object(), "slow.org")
+    assert seen == [("https://slow.org/cms-hpt.txt", 60, http.READ_TIMEOUT), ("https://www.slow.org/cms-hpt.txt", 15, 15)]
+
+
+def test_a_refusal_on_www_is_not_hidden_by_a_timeout_on_the_bare_host(monkeypatch):
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        if "//www." in url:
+            return http.Fetched(url, url, 403, "text/html", None, "", b"forbidden", False)
+        return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    res = discover.fetch_domain(object(), "a.org")
+    assert res["domain"]["access_issue"] == "refused automated access (HTTP 403)"
     assert not discover.timed_out(res)

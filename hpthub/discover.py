@@ -197,14 +197,16 @@ def archived_copy(sess, domain: str):
     return None
 
 
-DOMAIN_SECONDS = 60  # one website gets about this long in the main pass, whatever its two hosts do
+DOMAIN_SECONDS = 60  # a website gets about this long in the main pass for both hosts together (plus one read timeout)
+MIN_HOST_SECONDS = 10  # the second host is not started with less than this left
 SLOW_DOMAIN_SECONDS = 180
 
 
 def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False) -> dict:
     """Fetch cms-hpt.txt from the domain root, trying both the bare and www. host.
 
-    The main pass gives a website DOMAIN_SECONDS in all and does not wait on a slow server: the websites that
+    The main pass gives a website DOMAIN_SECONDS in all (the second host gets what the first left; a read can run one
+    read timeout past that, and a Retry-After of up to 30 s is waited once) and does not wait on a slow server: the websites that
     timed out get one more try, with longer timeouts, in a pass of their own at the end (``slow``; see crawl).
 
     If the live file can't be read, fall back to a committed saved copy, then to
@@ -216,18 +218,19 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False) -
     timeout = (http.CONNECT_TIMEOUT, http.SLOW_READ_TIMEOUT if slow else http.READ_TIMEOUT)
     budget = SLOW_DOMAIN_SECONDS if slow else DOMAIN_SECONDS
     for host in hosts:
-        if attempts and time.monotonic() - started >= budget:
+        left = budget - (time.monotonic() - started)  # the second host gets what the first left over
+        if attempts and left < MIN_HOST_SECONDS:
             break  # the first host used the time: keep its answer
         url = f"https://{host}/cms-hpt.txt"
-        f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=timeout, max_seconds=budget)
+        f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=(timeout[0], min(timeout[1], left)), max_seconds=left)
         attempts.append(access_issue(f.status, f.error, f.body))
         if not attempts[-1]:
             break
     issue = attempts[-1] if all(attempts) else ""
-    # report the most informative failure (a 403 on www beats a DNS miss on the bare host)
-    for a in attempts if issue else ():  # only when every host failed: a file read from www. is not "timed out"
-        if a.startswith(("refused", "rate-limited", "TLS", "timed out")):
-            issue = a
+    # report the most informative failure (a 403 on www beats a timeout on the bare host, which beats a DNS miss)
+    for kind in ("refused", "rate-limited", "TLS", "timed out") if issue else ():  # only when every host failed
+        issue = next((a for a in attempts if a.startswith(kind)), issue)
+        if issue.startswith(kind):
             break
     rec = {
         "domain": domain, "url": url, "final_url": f.final_url, "http_status": f.status,
@@ -260,7 +263,7 @@ def timed_out(res: dict) -> bool:
 
 
 def crawl(domains: list[str], workers: int = 16) -> tuple[pd.DataFrame, pd.DataFrame]:
-    sess = http.session()
+    sess = http.session(retries=1)  # one retry: the websites that fail are tried again at the next crawl
     results: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(fetch_domain, sess, d): d for d in domains}
