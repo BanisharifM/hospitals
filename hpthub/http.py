@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 import requests
+import urllib3
 from requests.adapters import HTTPAdapter
-from urllib3.exceptions import InvalidHeader, MaxRetryError, ResponseError
+from urllib3.exceptions import InvalidHeader, MaxRetryError, NewConnectionError, ResponseError
 from urllib3.util.retry import Retry
 
 USER_AGENT = (
@@ -19,10 +21,12 @@ MAX_RETRY_AFTER_SECONDS = 30
 
 
 class PoliteRetry(Retry):
-    """Retry that honours Retry-After but gives up, instead of sleeping, when a server asks for a wait longer
-    than MAX_RETRY_AFTER_SECONDS. urllib3 sleeps for the whole value, so a server answering 503 with
-    Retry-After: 3600 would hold a crawl worker for an hour. Giving up is also the polite answer: the page is
-    tried again at the next crawl, not hammered sooner than the server asked."""
+    """Retry that is patient where waiting helps and gives up where it does not.
+
+    A refused connection or a DNS miss is the same on a second try, so it is not repeated. Retry-After is
+    honoured up to MAX_RETRY_AFTER_SECONDS; for a longer request it gives up, because urllib3 would sleep for the
+    whole value (a 503 with Retry-After: 3600 would hold a crawl worker for an hour). Giving up is also the polite
+    answer: the page is tried again at the next crawl, not hammered sooner than the server asked."""
 
     def get_retry_after(self, response):
         try:
@@ -31,6 +35,10 @@ class PoliteRetry(Retry):
             return None  # urllib3 raises on these both when it increments and when it sleeps: treat them as absent
 
     def increment(self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None):
+        if isinstance(error, NewConnectionError):
+            # A refused connection, an unreachable network and a DNS miss (urllib3 makes them subclasses of
+            # ConnectTimeoutError) are the same on a second try; a real connect timeout is not one of them.
+            raise MaxRetryError(_pool, url, error)
         if response is not None:
             wait = self.get_retry_after(response)
             if wait is not None and wait > MAX_RETRY_AFTER_SECONDS:
@@ -39,12 +47,51 @@ class PoliteRetry(Retry):
         return super().increment(method, url, response, error, _pool, _stacktrace)
 
 
+CONNECT_TIMEOUT = 10  # seconds to open a connection
+READ_TIMEOUT = 20  # the longest wait for the next bytes
+SLOW_READ_TIMEOUT = 90  # for the one extra try a slow website gets at the end of a crawl
+FETCH_SECONDS = 60  # in all, to read one small file
+READ_CHUNK = 65536
+
+
+def read_body(response, max_bytes: int, max_seconds: float) -> tuple[bytes, Exception | str | None]:
+    """(the first max_bytes of the body, why reading stopped early or None).
+
+    The deadline is checked after every network read (read1), not after a full buffer, so a server that sends
+    a few bytes every few seconds cannot hold a worker for long: a read that waits more than the read timeout
+    fails, and the total is at most max_seconds plus one read timeout. Connection errors come back as
+    requests exceptions, the way iter_content reports them."""
+    buf = bytearray()
+    deadline = time.monotonic() + max_seconds
+    raw = response.raw
+    # read1 returns after one network read; read waits until the buffer is full (urllib3 before 2.0 has no read1)
+    read = raw.read1 if hasattr(raw, "read1") else raw.read
+    try:
+        while len(buf) < max_bytes:
+            if time.monotonic() >= deadline:
+                return bytes(buf), "deadline"
+            chunk = read(min(READ_CHUNK, max_bytes - len(buf)), decode_content=True)
+            if not chunk:
+                break
+            buf += chunk
+    except urllib3.exceptions.ReadTimeoutError as e:
+        return bytes(buf), requests.exceptions.ReadTimeout(str(e))
+    except urllib3.exceptions.HTTPError as e:
+        return bytes(buf), requests.exceptions.ConnectionError(str(e))
+    except requests.RequestException as e:
+        return bytes(buf), e
+    return bytes(buf), None
+
+
 def session(retries: int = 3, max_redirects: int = 30) -> requests.Session:
     s = requests.Session()
     s.max_redirects = max_redirects
     s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
     # Be patient with rate limits: honour Retry-After (up to MAX_RETRY_AFTER_SECONDS) and back off (2s, 4s, 8s).
-    retry = PoliteRetry(total=retries, backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504),
+    # Retry what can pass on a second try: a timeout, or a server that answered 429 or 5xx. A refused connection, a
+    # DNS miss and a TLS error (urllib3 counts them as "other") are the same every time, so they are not retried.
+    retry = PoliteRetry(total=retries, connect=min(retries, 1), read=min(retries, 1), other=0, status=retries,
+                        backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504),
                         allowed_methods=("GET", "HEAD"), respect_retry_after_header=True)
     adapter = HTTPAdapter(max_retries=retry, pool_connections=32, pool_maxsize=32)
     s.mount("http://", adapter)
@@ -66,20 +113,20 @@ class Fetched:
 
 
 def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
-               timeout: float = 30.0, verify: bool | str = True) -> Fetched:
-    """GET a URL but read at most ``max_bytes`` of the (decoded) body.
+               timeout: float | tuple[float, float] = (CONNECT_TIMEOUT, READ_TIMEOUT), verify: bool | str = True,
+               max_seconds: float = FETCH_SECONDS) -> Fetched:
+    """GET a URL but read at most ``max_bytes`` of the (decoded) body, within about ``max_seconds``.
 
-    Used only for small discovery files (cms-hpt.txt), never for price files.
+    Used only for small discovery files (cms-hpt.txt), never for price files. A body that is not complete when
+    the time runs out is an error (a half-read file would be parsed as if it were whole).
     """
     try:
         with sess.get(url, stream=True, timeout=timeout, allow_redirects=True, verify=verify) as r:
-            chunks, n, truncated = [], 0, False
-            for chunk in r.iter_content(chunk_size=65536):
-                chunks.append(chunk)
-                n += len(chunk)
-                if n >= max_bytes:
-                    truncated = True
-                    break
+            body, problem = read_body(r, max_bytes, max_seconds)
+            if isinstance(problem, Exception):
+                raise problem
+            if problem == "deadline":
+                raise requests.exceptions.ReadTimeout(f"the file was not complete after {max_seconds:.0f} s")
             cl = r.headers.get("Content-Length")
             return Fetched(
                 url=url,
@@ -88,8 +135,8 @@ def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
                 content_type=r.headers.get("Content-Type", ""),
                 content_length=int(cl) if cl and cl.isdigit() else None,
                 last_modified=r.headers.get("Last-Modified", ""),
-                body=b"".join(chunks)[:max_bytes],
-                truncated=truncated,
+                body=body,
+                truncated=len(body) >= max_bytes,
             )
     except requests.RequestException as e:
         return Fetched(url, url, None, "", None, "", b"", False, error=type(e).__name__ + ": " + str(e)[:200])
@@ -138,14 +185,16 @@ def aia_bundle(host: str) -> str | None:
     return bundle
 
 
-def fetch_text(sess: requests.Session, url: str, max_bytes: int = 2_000_000, timeout: float = 30.0) -> Fetched:
+def fetch_text(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
+               timeout: float | tuple[float, float] = (CONNECT_TIMEOUT, READ_TIMEOUT),
+               max_seconds: float = FETCH_SECONDS) -> Fetched:
     """fetch_head, retrying once with the missing intermediate certificate on a TLS error."""
-    f = fetch_head(sess, url, max_bytes=max_bytes, timeout=timeout)
+    f = fetch_head(sess, url, max_bytes=max_bytes, timeout=timeout, max_seconds=max_seconds)
     if f.error and "SSL" in f.error and "CERTIFICATE_VERIFY_FAILED" in f.error:
         from urllib.parse import urlparse
         bundle = aia_bundle(urlparse(url).hostname or "")
         if bundle:
-            f = fetch_head(sess, url, max_bytes=max_bytes, timeout=timeout, verify=bundle)
+            f = fetch_head(sess, url, max_bytes=max_bytes, timeout=timeout, verify=bundle, max_seconds=max_seconds)
     return f
 
 

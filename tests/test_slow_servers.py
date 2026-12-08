@@ -190,7 +190,7 @@ def test_head_all_reads_headers_through_a_session_without_retries(monkeypatch):
     assert seen == {"read_retries": 0, "read_redirects": discover.HEADER_MAX_REDIRECTS, "head_retries": 3}
 
 
-@pytest.mark.parametrize("n", [1, 5000, discover.READ_CHUNK, discover.READ_CHUNK + 1])
+@pytest.mark.parametrize("n", [1, 5000, http.READ_CHUNK, http.READ_CHUNK + 1])
 def test_exactly_n_bytes_are_returned_even_when_n_is_not_a_multiple_of_the_chunk(server, n):
     url = server("ignores_range")
     done, got = within(8, lambda: discover.read_header(reader(), url, n=n))

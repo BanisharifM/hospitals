@@ -15,9 +15,6 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 import pandas as pd
-import requests
-import urllib3
-
 from . import progress
 from . import http, hpttxt, registry
 
@@ -200,19 +197,29 @@ def archived_copy(sess, domain: str):
     return None
 
 
-def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
+DOMAIN_SECONDS = 60  # one website gets about this long in the main pass, whatever its two hosts do
+SLOW_DOMAIN_SECONDS = 180
+
+
+def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False) -> dict:
     """Fetch cms-hpt.txt from the domain root, trying both the bare and www. host.
+
+    The main pass gives a website DOMAIN_SECONDS in all and does not wait on a slow server: the websites that
+    timed out get one more try, with longer timeouts, in a pass of their own at the end (``slow``; see crawl).
 
     If the live file can't be read, fall back to a committed saved copy, then to
     the Internet Archive's latest copy. The reason the live fetch failed is kept
     in ``access_issue`` either way."""
     hosts = _hosts(domain)
     f, url, attempts = None, "", []
+    started = time.monotonic()
+    timeout = (http.CONNECT_TIMEOUT, http.SLOW_READ_TIMEOUT if slow else http.READ_TIMEOUT)
+    budget = SLOW_DOMAIN_SECONDS if slow else DOMAIN_SECONDS
     for host in hosts:
+        if attempts and time.monotonic() - started >= budget:
+            break  # the first host used the time: keep its answer
         url = f"https://{host}/cms-hpt.txt"
-        f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=20)
-        if f.error and ("Timeout" in f.error or "timed out" in f.error):
-            f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=90)  # slow sites
+        f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=timeout, max_seconds=min(budget, http.FETCH_SECONDS))
         attempts.append(access_issue(f.status, f.error, f.body))
         if not attempts[-1]:
             break
@@ -248,18 +255,29 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
     return {"domain": rec, "entries": entries}
 
 
+def timed_out(res: dict) -> bool:
+    return res["domain"]["access_issue"] == "timed out"
+
+
 def crawl(domains: list[str], workers: int = 16) -> tuple[pd.DataFrame, pd.DataFrame]:
     sess = http.session()
-    dom_rows, entry_rows = [], []
+    results: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(fetch_domain, sess, d): d for d in domains}
         for i, fut in enumerate(as_completed(futs), 1):
-            res = fut.result()
-            dom_rows.append(res["domain"])
-            entry_rows.extend(res["entries"])
+            results[futs[fut]] = fut.result()
             if i % 50 == 0 or i == len(domains):
                 progress.report("step 1 of 2, websites (cms-hpt.txt) checked", i, len(domains),
                                 force=i == len(domains))
+    slow = [d for d in domains if timed_out(results[d])]
+    if slow:  # one longer try each, without retries, now that the fast websites are done
+        print(f"{len(slow)} websites timed out; trying them once more with longer timeouts", flush=True)
+        slow_sess = http.session(retries=0)
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for d, res in zip(slow, ex.map(lambda d: fetch_domain(slow_sess, d, slow=True), slow)):
+                results[d] = res
+    dom_rows = [results[d]["domain"] for d in domains]
+    entry_rows = [e for d in domains for e in results[d]["entries"]]
     return pd.DataFrame(dom_rows), pd.DataFrame(entry_rows)
 
 
@@ -438,7 +456,6 @@ HEADER_SECONDS = 20  # in all, from the request to the last byte
 HEADER_CONNECT_TIMEOUT = 10
 HEADER_READ_TIMEOUT = 10  # the longest wait for the next bytes
 HEADER_MAX_REDIRECTS = 5
-READ_CHUNK = 4096
 NO_HEADER_FORMATS = ("zip", "xlsx", "xls", "gzip")  # last_updated_on can't be read from their first bytes
 
 
@@ -451,23 +468,12 @@ def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEAD
     the worker for much longer than max_seconds plus one read timeout. Pass a session made with
     http.session(retries=0): this read is optional, so a failing server is not asked again, and the retry
     policy of the shared session (which sleeps on Retry-After) would otherwise add its own waits."""
-    buf = bytearray()
-    deadline = time.monotonic() + max_seconds
     with sess.get(url, allow_redirects=True, timeout=(HEADER_CONNECT_TIMEOUT, HEADER_READ_TIMEOUT), stream=True,
                   headers={"Range": f"bytes=0-{n - 1}"}) as g:
         if g.status_code >= 400:
             return b""
-        raw = g.raw
-        read = raw.read1  # returns after one network read (urllib3 2.2 or later); read() waits until the buffer is full
-        try:
-            while len(buf) < n and time.monotonic() < deadline:
-                chunk = read(min(READ_CHUNK, n - len(buf)), decode_content=True)
-                if not chunk:
-                    break
-                buf += chunk
-        except (urllib3.exceptions.HTTPError, requests.RequestException):
-            pass  # the connection failed part way (slow or cut off): keep what arrived
-    return bytes(buf)
+        head, _ = http.read_body(g, n, max_seconds)  # a failure part way keeps what arrived
+    return head
 
 
 def last_updated_on(head: bytes) -> str:
