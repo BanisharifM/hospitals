@@ -13,6 +13,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pandas as pd
 import requests
@@ -433,6 +434,7 @@ def plausible_size(n, content_type: str = "") -> bool:
 REFUSES_HEAD = (400, 403, 404, 405, 501)
 
 
+HEAD_WORKERS = 16  # websites checked at once in step 2
 HEADER_BYTES = 16_384
 HEADER_SECONDS = 20  # in all, from the request to the last byte
 HEADER_CONNECT_TIMEOUT = 10
@@ -591,12 +593,12 @@ def _formats(m: pd.DataFrame) -> pd.DataFrame:
     return m
 
 
-def add_head(m: pd.DataFrame) -> pd.DataFrame:
+def add_head(m: pd.DataFrame, workers: int = HEAD_WORKERS) -> pd.DataFrame:
     """Step 2: HTTP HEAD every price-file link, plus its first 16 KB for last_updated_on."""
     m = m.drop(columns=[c for c in (*HEAD_COLS, "mrf_format") if c in m.columns])
     urls = sorted({u for u in m["mrf_url"] if isinstance(u, str) and u.startswith("http")})
     if urls:
-        m = m.merge(head_all(urls), on="mrf_url", how="left")
+        m = m.merge(head_all(urls, workers), on="mrf_url", how="left")
     for c in HEAD_COLS:
         if c not in m.columns:
             m[c] = None
@@ -616,26 +618,63 @@ def carry_head(m: pd.DataFrame) -> pd.DataFrame:
     return _formats(m)
 
 
-def run_head(path: Path | None = None) -> Path:
+def run_head(path: Path | None = None, workers: int = HEAD_WORKERS) -> Path:
     """Step 2 on its own: HEAD the price-file links in an existing hospital_mrfs.csv."""
     p = path or DISC_DIR / "hospital_mrfs.csv"
-    m = add_head(pd.read_csv(p, dtype=str, keep_default_na=False))
+    m = add_head(pd.read_csv(p, dtype=str, keep_default_na=False), workers)
     m.to_csv(p, index=False)
     progress.finish(f"crawl done: {m['ccn'].nunique():,} hospitals, "
                     f"{m['mrf_url'].replace('', pd.NA).dropna().nunique():,} price-file links")
     return p
 
 
-def head_all(urls: list[str], workers: int = 8) -> pd.DataFrame:
+MAX_HOST_FAILURES = 3  # connection failures in a row before the rest of a host's links are skipped
+CONNECTION_FAILURES = ("SSLError", "ConnectionError", "ConnectTimeout", "ReadTimeout", "RetryError", "TooManyRedirects")  # as mrf_error begins: the host does not answer, or keeps refusing (429, 5xx)
+
+
+def by_host(urls: list[str]) -> list[list[str]]:
+    """The links grouped by website, the website with the most links first (so the longest queue starts at once)."""
+    groups: dict[str, list[str]] = {}
+    for u in urls:
+        groups.setdefault((urlsplit(u).hostname or "").lower(), []).append(u)
+    return sorted(groups.values(), key=len, reverse=True)
+
+
+def check_host(sess, read_sess, urls: list[str]) -> list[dict]:
+    """The links of one website, checked one after the other (never two at once on the same server).
+
+    After MAX_HOST_FAILURES connection failures, timeouts or refusals (429, 5xx) in a row the rest are not tried: a server whose certificate fails
+    or that does not answer will not answer the next link either (apps.para-hcfs.com has about 300 links that all fail the
+    same TLS check). A success, or any answer from the server, starts the count again."""
+    out, failures, last = [], 0, ""
+    for u in urls:
+        if failures >= MAX_HOST_FAILURES:
+            out.append({"mrf_url": u, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
+                        "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
+                        "mrf_error": f"not tried, {failures} links of this website failed to connect: {last}"[:200],
+                        "mrf_check_method": ""})
+            continue
+        rec = head_mrf(sess, u, read_sess)
+        error = rec.get("mrf_error") or ""
+        if error.startswith(CONNECTION_FAILURES):
+            failures, last = failures + 1, error[:120]
+        else:
+            failures = 0
+        out.append(rec)
+    return out
+
+
+def head_all(urls: list[str], workers: int = HEAD_WORKERS) -> pd.DataFrame:
+    """Step 2: one worker per website at a time, up to ``workers`` websites at once."""
     sess = http.session()
     read_sess = http.session(retries=0, max_redirects=HEADER_MAX_REDIRECTS)
-    out = []
+    groups = by_host(urls)
+    done = {}
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        for i, rec in enumerate(ex.map(lambda u: head_mrf(sess, u, read_sess), urls), 1):
-            out.append(rec)
-            if i % 100 == 0 or i == len(urls):
-                progress.report("step 2 of 2, price-file links checked", i, len(urls), force=i == len(urls))
-    return pd.DataFrame(out)
+        for recs in ex.map(lambda g: check_host(sess, read_sess, g), groups):
+            done.update({r["mrf_url"]: r for r in recs})
+            progress.report("step 2 of 2, price-file links checked", len(done), len(urls), force=len(done) == len(urls))
+    return pd.DataFrame([done[u] for u in urls])
 
 
 ARCHIVE_MINUTES = 15
@@ -705,7 +744,7 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
                                        "contact_name", "contact_email", "issues"])
     m = match(reg, dom_df, ent_df, universe=registry.load())
     if head:
-        m = add_head(m)
+        m = add_head(m, workers)
     else:  # step 1 only: keep the last crawl's HEAD results for links seen before
         m = carry_head(m)
     DISC_DIR.mkdir(parents=True, exist_ok=True)

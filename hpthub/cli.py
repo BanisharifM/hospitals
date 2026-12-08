@@ -35,7 +35,7 @@ def _targets(limit: int | None, include_exempt: bool) -> pd.DataFrame:
 
 def cmd_discover(a):
     if a.stage == "prices":
-        discover.run_head()
+        discover.run_head(workers=a.workers)
         return
     reg = _targets(a.limit, a.include_exempt)
     tmp = ROOT / "data" / "registry" / ".targets.csv"
