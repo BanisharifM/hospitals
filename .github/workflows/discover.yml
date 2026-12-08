@@ -80,7 +80,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 scripts/dir_index.py data
           git add data data.json CATALOG.md
           git diff --cached --quiet || git commit -m "data: discovery run $(date -u +%F), cms-hpt.txt files"
           git pull --rebase -X theirs origin main && git push
@@ -92,7 +91,6 @@ jobs:
       - run: python -m hpthub site
       - name: Commit results
         run: |
-          python3 scripts/dir_index.py data
           git add data data.json CATALOG.md
           git diff --cached --quiet || git commit -m "data: discovery run $(date -u +%F), price files"
           git pull --rebase -X theirs origin main && git push
