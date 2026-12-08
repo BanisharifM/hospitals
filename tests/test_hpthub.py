@@ -149,18 +149,19 @@ def test_head_mrf_reads_date_from_first_16_kb_only():
         def __init__(self, status, headers):
             self.status_code, self.headers, self.url = status, headers, "https://h.org/a.csv"
             self.sent = 0
+            self.raw = self
+
+        def read1(self, amt=None, decode_content=None):
+            # a server that ignores Range and starts sending the whole file, one network read at a time
+            chunk = body[self.sent:self.sent + amt]
+            self.sent += len(chunk)
+            return chunk
 
         def __enter__(self):
             return self
 
         def __exit__(self, *a):
             return False
-
-        def iter_content(self, chunk_size=1):
-            # a server that ignores Range and starts sending the whole file
-            for i in range(0, len(body), chunk_size):
-                self.sent += chunk_size
-                yield body[i:i + chunk_size]
 
     class Session:
         def __init__(self, head_status=200):
@@ -211,8 +212,8 @@ def test_head_mrf_reads_date_from_first_16_kb_only():
     rec = discover.head_mrf(s, "https://h.org/a.csv")
     assert rec["mrf_http_status"] == 200 and rec["mrf_last_updated_on"] == "" and rec["mrf_error"] == ""
 
-    s = Session()  # a slow server: reading stops at the time limit even before 16 KB
-    assert len(discover.read_header(s, "https://h.org/a.csv", max_seconds=-1)) == 4096
+    s = Session()  # the time limit has already passed: nothing is read
+    assert discover.read_header(s, "https://h.org/a.csv", max_seconds=-1) == b""
 
 
 def _row(**kw):

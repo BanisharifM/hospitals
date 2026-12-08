@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.exceptions import InvalidHeader, MaxRetryError, ResponseError
 from urllib3.util.retry import Retry
 
 USER_AGENT = (
@@ -14,12 +15,37 @@ USER_AGENT = (
 )
 
 
-def session(retries: int = 3) -> requests.Session:
+MAX_RETRY_AFTER_SECONDS = 30
+
+
+class PoliteRetry(Retry):
+    """Retry that honours Retry-After but gives up, instead of sleeping, when a server asks for a wait longer
+    than MAX_RETRY_AFTER_SECONDS. urllib3 sleeps for the whole value, so a server answering 503 with
+    Retry-After: 3600 would hold a crawl worker for an hour. Giving up is also the polite answer: the page is
+    tried again at the next crawl, not hammered sooner than the server asked."""
+
+    def get_retry_after(self, response):
+        try:
+            return super().get_retry_after(response)
+        except (InvalidHeader, ValueError, OverflowError):  # "1.5", "soon", two values, a date past year 9999
+            return None  # urllib3 raises on these both when it increments and when it sleeps: treat them as absent
+
+    def increment(self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None):
+        if response is not None:
+            wait = self.get_retry_after(response)
+            if wait is not None and wait > MAX_RETRY_AFTER_SECONDS:
+                reason = ResponseError(f"Retry-After of {wait:.0f} s is longer than the {MAX_RETRY_AFTER_SECONDS} s limit")
+                raise MaxRetryError(_pool, url, reason)
+        return super().increment(method, url, response, error, _pool, _stacktrace)
+
+
+def session(retries: int = 3, max_redirects: int = 30) -> requests.Session:
     s = requests.Session()
+    s.max_redirects = max_redirects
     s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
-    # Be patient with rate limits: honour Retry-After and back off (2s, 4s, 8s).
-    retry = Retry(total=retries, backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504),
-                  allowed_methods=("GET", "HEAD"), respect_retry_after_header=True)
+    # Be patient with rate limits: honour Retry-After (up to MAX_RETRY_AFTER_SECONDS) and back off (2s, 4s, 8s).
+    retry = PoliteRetry(total=retries, backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504),
+                        allowed_methods=("GET", "HEAD"), respect_retry_after_header=True)
     adapter = HTTPAdapter(max_retries=retry, pool_connections=32, pool_maxsize=32)
     s.mount("http://", adapter)
     s.mount("https://", adapter)
