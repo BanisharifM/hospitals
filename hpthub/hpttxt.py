@@ -1,8 +1,9 @@
 """Parse the CMS `cms-hpt.txt` discovery file.
 
-Since 2025 every hospital must publish a plain-text file at the root of its
-public website (``https://<domain>/cms-hpt.txt``) that lists one block per
-hospital location::
+Since January 1, 2024 (45 CFR 180.50(d)(6)) every hospital must publish a
+plain-text file at the root of its public website
+(``https://<domain>/cms-hpt.txt``) that lists one block per hospital
+location::
 
     location-name: West Mercy Hospital
     source-page-url: https://westmercy.org/price-transparency
