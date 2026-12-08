@@ -12,6 +12,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -110,6 +111,7 @@ def access_issue(status, error: str, body: bytes = b"") -> str:
     return "connection failed" if e else ""
 
 
+@lru_cache(maxsize=None)  # a pure function of three strings; match() asks for the same pair many times
 def hospital_score(name: str, city: str, loc: str) -> float:
     """name_score plus a bonus when the location name mentions the hospital's city
     (e.g. "Corewell Health Dearborn" for "Beaumont Hospital - Dearborn")."""
@@ -277,6 +279,7 @@ ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "contact_name", "
                 "issues"]
 
 
+@lru_cache(maxsize=None)
 def loc_cover(name: str, city: str, loc: str, common: frozenset = frozenset()) -> int:
     """How many distinctive words of a cms-hpt.txt location name appear in a hospital's
     name or city (``common``: words such as a system brand shared by many entries)."""
