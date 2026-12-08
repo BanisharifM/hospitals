@@ -106,6 +106,30 @@ def _web_url(value: str, key: str, issues: list[str]) -> str:
     return ""
 
 
+_EMAIL = re.compile(r"[\w.%+'-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def scrub_emails(text: str) -> str:
+    """An email address can reach a published field by accident (a contact on the same line as a location name, a
+    dropped value quoted in an issue), so no published field keeps one."""
+    return _EMAIL.sub("[email removed]", text)
+
+
+_CONTACT_LABEL = re.compile(r"\s*\bcontact[-_ ]?(?:name|email)\s*:.*$", re.I | re.S)
+
+
+def strip_contact(text: str) -> str:
+    """A line that lists only two keys is not split, so "West Mercy contact-name: Jane Doe" can end up as one location name:
+    everything from the contact label on is dropped from what is published."""
+    return _CONTACT_LABEL.sub("", text)
+
+
+def strip_userinfo(url: str) -> str:
+    """https://jane@a.org/x -> https://a.org/x: the part before the @ in a link's host is a login, and can be a person's address."""
+    parts = urlsplit(url)
+    return parts._replace(netloc=parts.netloc.rsplit("@", 1)[1]).geturl() if "@" in parts.netloc else url
+
+
 @dataclass
 class HptEntry:
     location_name: str = ""
@@ -116,9 +140,15 @@ class HptEntry:
     issues: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
+        """The published row. Staff names and emails are not part of it, only whether the entry names a contact."""
         d = asdict(self)
+        name, email = d.pop("contact_name"), d.pop("contact_email")
+        d["has_contact"] = bool(name and email)
         d["issues"] = "; ".join(self.issues)
-        return d
+        d["location_name"] = strip_contact(d["location_name"])
+        for k in ("source_page_url", "mrf_url"):
+            d[k] = strip_userinfo(d[k])  # a link keeps its path (an "@" there is not an address)
+        return {k: scrub_emails(v) if isinstance(v, str) and k not in ("source_page_url", "mrf_url") else v for k, v in d.items()}
 
 
 @dataclass
@@ -192,8 +222,23 @@ def parse(text: str) -> HptFile:
     entries: list[HptEntry] = []
     cur: dict[str, str] = {}
 
+    contact_keys = {"contact-name", "contact-email"}
+    contact_first = False  # the file starts with a contact-only block: then contacts are not split off the entry before
+
     def flush():
-        if cur:
+        nonlocal contact_first
+        if not cur:
+            return
+        previous = entries[-1] if entries else None
+        if set(cur) <= contact_keys and not entries:
+            contact_first = True
+        if set(cur) <= contact_keys and previous and not contact_first and not (previous.contact_name or previous.contact_email):
+            # a blank line split the contact off its entry (the files seen so far, such as Bournewood, always put it
+            # after the entry): it belongs to the entry before it
+            previous.contact_name, previous.contact_email = cur.get("contact-name", ""), cur.get("contact-email", "")
+            previous.issues = [i for i in previous.issues if i not in ("missing contact-name", "missing contact-email")]
+            previous.issues += [f"missing {k}" for k in ("contact-name", "contact-email") if not cur.get(k)]
+        else:
             e = HptEntry(
                 location_name=cur.get("location-name", ""),
                 source_page_url=cur.get("source-page-url", ""),
@@ -239,4 +284,4 @@ def parse(text: str) -> HptFile:
         issues.append("unknown keys: " + ", ".join(sorted(unknown))[:200])
     if not entries:
         issues.append("fatal: no location blocks found")
-    return HptFile(entries, issues)
+    return HptFile(entries, [scrub_emails(i) for i in issues])

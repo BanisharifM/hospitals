@@ -63,8 +63,6 @@ function fileOf(r) {
     viaGet: /^GET/.test(r.mrf_check_method || ""),
     matchStatus: r.match_status || "",
     confidence: +r.confidence || 0,
-    contactName: r.contact_name || "",
-    contactEmail: r.contact_email || "",
     raw: r,
   };
 }
@@ -156,8 +154,8 @@ export function summarize(hospitals) {
 }
 
 // The CSV download: one row per price file (one row for a hospital without any), with the fields below.
-const EXPORT_COLUMNS = ["ccn", "name", "cms_name", "pos_name", "facility_type", "exempt_note", "address", "city", "state", "zip", "beds", "system", "txt_check", "txt_check_reason", "hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "confidence", "match_status", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "contact_name", "contact_email", "ein", "ein_990", "npi", "npis", "npi_source", "owners", "public_parent"];
-const PER_FILE = new Set(["hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "contact_name", "contact_email", "match_status", "confidence", "ein", "npi"]);
+const EXPORT_COLUMNS = ["ccn", "name", "cms_name", "pos_name", "facility_type", "exempt_note", "address", "city", "state", "zip", "beds", "system", "txt_check", "txt_check_reason", "hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "confidence", "match_status", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "has_contact", "ein", "ein_990", "npi", "npis", "npi_source", "owners", "public_parent"];
+const PER_FILE = new Set(["hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "has_contact", "match_status", "confidence", "ein", "npi"]);
 
 export function exportRows(hospitals) {
   const rows = [EXPORT_COLUMNS];

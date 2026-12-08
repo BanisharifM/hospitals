@@ -273,8 +273,7 @@ def load_location_overrides() -> dict[str, list[str]]:
     return out
 
 
-ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "contact_name", "contact_email",
-                "issues"]
+ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "has_contact", "issues"]
 
 
 def loc_cover(name: str, city: str, loc: str, common: frozenset = frozenset()) -> int:
@@ -684,7 +683,7 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
     dom_df, ent_df = archive_pass(reg, dom_df, ent_df, workers=workers)
     if ent_df.empty:
         ent_df = pd.DataFrame(columns=["domain", "location_name", "source_page_url", "mrf_url",
-                                       "contact_name", "contact_email", "issues"])
+                                       "has_contact", "issues"])
     m = match(reg, dom_df, ent_df, universe=registry.load())
     if head:
         m = add_head(m)

@@ -9,7 +9,8 @@ For each CMS-certified hospital, the catalog lists:
 
 - **Hospital info** from CMS: CCN, name, address, type, ownership, bed count
 - **Every field of its `cms-hpt.txt`**: location name, source page URL,
-  price-file (MRF) URL, contact name and contact email
+  price-file (MRF) URL, and whether a contact is listed (`has_contact`; the
+  names and emails themselves are not republished, see each hospital's own `cms-hpt.txt`)
 - **Price-file metadata**: format, size, last-modified date and HTTP status,
   taken from an HTTP `HEAD` request, and the date the hospital writes in the
   file itself (`last_updated_on`), read from its first 16 KB

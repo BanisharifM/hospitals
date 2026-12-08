@@ -27,8 +27,8 @@ ROOT = registry.ROOT
 CATALOG_COLUMNS = [
     "ccn", "name", "pos_name", "address", "city", "state", "zip", "facility_type", "ownership", "beds", "n_campuses", "system",
     "hpt_exempt", "exempt_note", "web_claude", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton", "web_osm", "osm_id", "web_inferred", "web_llm", "hpt_txt_domain", "hpt_txt_found", "hpt_txt_source", "hpt_txt_access_issue", "location_name", "source_page_url", "mrf_url",
-    "hpt_txt_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_last_updated_on", "mrf_http_status", "mrf_check_method", "contact_name",
-    "contact_email", "ein", "npi", "match_status", "match_score", "confidence", "confidence_level", "txt_check", "txt_check_reason", "checked_at",
+    "hpt_txt_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_last_updated_on", "mrf_http_status", "mrf_check_method", "has_contact",
+    "ein", "npi", "match_status", "match_score", "confidence", "confidence_level", "txt_check", "txt_check_reason", "checked_at",
 ]
 
 
@@ -84,6 +84,9 @@ def catalog() -> pd.DataFrame:
     else:
         reg["mrf_size_mb"] = ""
     reg["mrf_last_modified"] = reg["mrf_last_modified"].map(_date)
+    # a hospital has a contact when any of its entries names one (the names and emails themselves are not published)
+    listed = set(reg.loc[reg["has_contact"].astype(str) == "True", "ccn"])
+    reg.loc[reg["ccn"].isin(listed), "has_contact"] = "True"
     # EIN from the price-file name: in the link, else in the file name the server gives
     # (Content-Disposition, from the HEAD request), else in the link after redirects.
     fns = reg["mrf_filename"] if "mrf_filename" in reg.columns else pd.Series("", index=reg.index)
@@ -415,14 +418,14 @@ def build() -> Path:
         "(https://data.cms.gov/provider-data/dataset/xubh-q36u) where listed, price-file links from each hospital's own `cms-hpt.txt`. "
         "See [README](README.md#sources).",
         "",
-        "| # | Hospital | City, State | Beds | cms-hpt.txt | Location name (from txt) | Price file | Format | Size (MB) | Last modified | Contact | Match |",
+        "| # | Hospital | City, State | Beds | cms-hpt.txt | Location name (from txt) | Price file | Format | Size (MB) | Last modified | Has contact | Match |",
         "|---|---|---|---:|---|---|---|---|---:|---|---|---|",
     ]
     for i, r in enumerate(crawled.itertuples(index=False), 1):
         live = r.hpt_txt_url if r.hpt_txt_source in ("live", "") and str(r.hpt_txt_url).startswith("http") else ""
         txt = _md_link(live or f"https://{r.hpt_txt_domain}/cms-hpt.txt", r.hpt_txt_domain) if r.hpt_txt_domain else "not found"
         fname = r.mrf_url.rstrip("/").split("/")[-1].split("?")[0][:40] if r.mrf_url else ""
-        contact = r.contact_name + (f" ({r.contact_email})" if r.contact_email else "")
+        contact = {"True": "yes", "False": "no"}.get(str(r.has_contact), "")
         cells = [str(i), f"{r.name} (CCN {r.ccn})", f"{r.city}, {r.state}", r.beds, txt,
                  _md_link(r.source_page_url, r.location_name) or r.location_name,
                  _md_link(r.mrf_url, fname or "link"), r.mrf_format, r.mrf_size_mb, r.mrf_last_modified,
