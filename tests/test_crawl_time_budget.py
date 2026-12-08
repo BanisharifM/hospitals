@@ -79,6 +79,16 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b"x" * 50)
                     self.wfile.flush()
                     time.sleep(0.2)
+            elif type(self).mode == "not_found":
+                self.send_response(404)
+                self.send_header("Content-Length", "3000000")
+                self.end_headers()
+                self.wfile.write(b"<html>" + b"x" * 2_999_994)
+            elif type(self).mode == "loop":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/again")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
             elif type(self).mode == "cut":
                 self.send_response(200)
                 self.send_header("Content-Length", "100000")
@@ -245,3 +255,21 @@ def test_the_slow_pass_uses_a_session_that_does_not_retry(monkeypatch):
     monkeypatch.setattr(http, "fetch_text", fake_fetch)
     discover.crawl(["slow.org"], workers=1)
     assert made == [((), {}), ((), {"retries": 0})]
+
+
+def test_the_page_that_comes_with_an_error_status_is_not_read(server, monkeypatch):
+    read = []
+    real = http.read_body
+    monkeypatch.setattr(http, "read_body", lambda *a, **k: read.append(1) or real(*a, **k))
+    f = http.fetch_head(http.session(retries=0), server("not_found"))
+    assert f.status == 404 and f.body == b"" and f.error == ""
+    assert read == []
+    http.fetch_head(http.session(retries=0), server("ok"))
+    assert read == [1]  # a 200 is read
+
+
+def test_a_redirect_loop_is_followed_for_a_few_hops_only(server):
+    url = server("loop")
+    f = http.fetch_head(http.session(retries=0), url)
+    assert f.error.startswith("TooManyRedirects")
+    assert Handler.hits == 11  # the first request and 10 redirects

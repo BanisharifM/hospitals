@@ -51,6 +51,7 @@ CONNECT_TIMEOUT = 10  # seconds to open a connection
 READ_TIMEOUT = 20  # the longest wait for the next bytes
 SLOW_READ_TIMEOUT = 90  # for the one extra try a slow website gets at the end of a crawl
 FETCH_SECONDS = 60  # in all, to read one small file
+MAX_REDIRECTS = 10  # requests allows 30: a redirect loop cost one website about 30 requests in a second
 READ_CHUNK = 65536
 
 
@@ -83,7 +84,7 @@ def read_body(response, max_bytes: int, max_seconds: float) -> tuple[bytes, Exce
     return bytes(buf), None
 
 
-def session(retries: int = 3, max_redirects: int = 30) -> requests.Session:
+def session(retries: int = 3, max_redirects: int = MAX_REDIRECTS) -> requests.Session:
     s = requests.Session()
     s.max_redirects = max_redirects
     s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
@@ -122,7 +123,8 @@ def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
     """
     try:
         with sess.get(url, stream=True, timeout=timeout, allow_redirects=True, verify=verify) as r:
-            body, problem = read_body(r, max_bytes, max_seconds)
+            # Only a 200 is ever parsed; the page that comes with 403, 404 and the like is thrown away, so it is not read
+            body, problem = read_body(r, max_bytes, max_seconds) if r.status_code == 200 else (b"", None)
             if isinstance(problem, Exception):
                 raise problem
             if problem == "deadline":
