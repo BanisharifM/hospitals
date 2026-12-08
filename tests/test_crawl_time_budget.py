@@ -79,6 +79,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b"x" * 50)
                     self.wfile.flush()
                     time.sleep(0.2)
+            elif type(self).mode == "slow_headers":
+                time.sleep(1.5)
+                self.send_response(200)
+                self.send_header("Content-Length", "100000")
+                self.end_headers()
+                for _ in range(100):
+                    self.wfile.write(b"x" * 50)
+                    self.wfile.flush()
+                    time.sleep(0.1)
             elif type(self).mode == "limited":
                 self.send_response(429)
                 self.send_header("Retry-After", "3600")
@@ -346,3 +355,22 @@ def test_a_refusal_on_www_is_not_hidden_by_a_timeout_on_the_bare_host(monkeypatc
     res = discover.fetch_domain(object(), "a.org")
     assert res["domain"]["access_issue"] == "refused automated access (HTTP 403)"
     assert not discover.timed_out(res)
+
+
+def test_time_spent_waiting_for_the_headers_counts_against_the_limit(server):
+    Handler.mode = "slow_headers"
+    url = server("slow_headers")
+    started = time.monotonic()
+    f = http.fetch_head(http.session(retries=0), url, timeout=(2, 5), max_seconds=2.0)
+    assert time.monotonic() - started < 3.0  # 1.5 s for the headers, so the body gets 0.5 s, not 2 s
+    assert f.error.startswith("ReadTimeout") and f.body == b""
+
+
+def test_a_refusal_on_the_bare_host_is_not_hidden_by_a_timeout_on_www(monkeypatch):
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        if "//www." in url:
+            return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+        return http.Fetched(url, url, 403, "text/html", None, "", b"forbidden", False)
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    assert discover.fetch_domain(object(), "a.org")["domain"]["access_issue"] == "refused automated access (HTTP 403)"

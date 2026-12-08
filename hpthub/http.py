@@ -117,15 +117,17 @@ class Fetched:
 def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
                timeout: float | tuple[float, float] = (CONNECT_TIMEOUT, READ_TIMEOUT), verify: bool | str = True,
                max_seconds: float = FETCH_SECONDS) -> Fetched:
-    """GET a URL but read at most ``max_bytes`` of the (decoded) body, within about ``max_seconds``.
+    """GET a URL but read at most ``max_bytes`` of the (decoded) body, within about ``max_seconds`` in all.
 
     Used only for small discovery files (cms-hpt.txt), never for price files. A body that is not complete when
     the time runs out is an error (a half-read file would be parsed as if it were whole).
     """
+    started = time.monotonic()  # max_seconds counts from here: connecting and waiting for the headers use it up too
     try:
         with sess.get(url, stream=True, timeout=timeout, allow_redirects=True, verify=verify) as r:
             # Only a 200 is ever parsed; the page that comes with 403, 404 and the like is thrown away, so it is not read
-            body, problem = read_body(r, max_bytes, max_seconds) if r.status_code == 200 else (b"", None)
+            left = max_seconds - (time.monotonic() - started)
+            body, problem = read_body(r, max_bytes, left) if r.status_code == 200 else (b"", None)
             if isinstance(problem, Exception):
                 raise problem
             if problem == "deadline":
