@@ -86,6 +86,8 @@ def _name_score(a: str, b: str) -> float:
 def access_issue(status, error: str, body: bytes = b"") -> str:
     """Why a live cms-hpt.txt could not be read, in plain words ('' if it could)."""
     e = error or ""
+    if status is None and (m := re.search(r"too many (\d{3}) error responses", e)):
+        status = int(m.group(1))  # the retries gave up, and the error text still says why
     if status == 200 and body and b"<html" not in body[:2000].lower():
         return ""
     if status == 403:
@@ -471,11 +473,12 @@ def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEAD
     the worker for much longer than max_seconds plus one read timeout. Pass a session made with
     http.session(retries=0): this read is optional, so a failing server is not asked again, and the retry
     policy of the shared session (which sleeps on Retry-After) would otherwise add its own waits."""
+    started = time.monotonic()  # max_seconds counts from here: connecting and waiting for the headers use it up too
     with sess.get(url, allow_redirects=True, timeout=(HEADER_CONNECT_TIMEOUT, HEADER_READ_TIMEOUT), stream=True,
                   headers={"Range": f"bytes=0-{n - 1}"}) as g:
         if g.status_code >= 400:
             return b""
-        head, _ = http.read_body(g, n, max_seconds)  # a failure part way keeps what arrived
+        head, _ = http.read_body(g, n, max_seconds - (time.monotonic() - started))  # a failure part way keeps what arrived
     return head
 
 

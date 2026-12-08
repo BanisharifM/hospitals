@@ -374,3 +374,9 @@ def test_a_refusal_on_the_bare_host_is_not_hidden_by_a_timeout_on_www(monkeypatc
 
     monkeypatch.setattr(http, "fetch_text", fake_fetch)
     assert discover.fetch_domain(object(), "a.org")["domain"]["access_issue"] == "refused automated access (HTTP 403)"
+
+
+@pytest.mark.parametrize("code, label", [(503, "HTTP 503"), (500, "HTTP 500"), (429, "rate-limited automated access (HTTP 429)")])
+def test_a_long_retry_after_keeps_its_status_in_the_published_reason(code, label):
+    error = f"RetryError: too many {code} error responses (Retry-After of 3600 s is longer than the 30 s limit)"
+    assert discover.access_issue(None, error) == label

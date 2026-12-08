@@ -47,6 +47,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._headers(206, 10_000_000)
                 self.wfile.flush()
                 time.sleep(5)
+            elif how == "slow_headers":  # 1.5 s before the answer, then a trickle
+                time.sleep(1.5)
+                self._headers(206, 10_000_000)
+                for _ in range(100):
+                    self.wfile.write(b"x" * 50)
+                    self.wfile.flush()
+                    time.sleep(0.1)
             elif how == "retry_after_long":
                 self._headers(503, 0, [("Retry-After", "3600")])
             elif how == "retry_after_junk":
@@ -203,3 +210,11 @@ def test_an_unreadable_retry_after_is_treated_as_absent_not_as_a_failure(server,
     monkeypatch.setattr(Handler, "retry_after_value", value, raising=False)
     done, got = within(15, lambda: http.session().get(url, timeout=5))
     assert done and got.status_code == 200 and Handler.hits == 2
+
+
+def test_read_header_counts_the_wait_for_the_headers_against_its_limit(server):
+    url = server("slow_headers")
+    started = time.monotonic()
+    head = discover.read_header(http.session(retries=0), url, max_seconds=2.0)
+    assert time.monotonic() - started < 3.0  # 1.5 s went on the headers, so the body gets 0.5 s, not 2 s
+    assert len(head) < 1000
