@@ -88,6 +88,22 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b"x" * 50)
                     self.wfile.flush()
                     time.sleep(0.1)
+            elif type(self).mode in ("bad_ipv6_location", "latin1_location"):
+                self.send_response(302)
+                self.send_header("Location", "http://[::1" if type(self).mode == "bad_ipv6_location" else "/caf\u00e9/cms-hpt.txt")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif type(self).mode == "stall_headers":
+                time.sleep(4)
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif type(self).mode == "slow_redirects":
+                time.sleep(0.7)
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/next{type(self).hits}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
             elif type(self).mode == "limited":
                 self.send_response(429)
                 self.send_header("Retry-After", "3600")
@@ -327,7 +343,7 @@ def test_a_file_read_from_the_second_host_is_not_recorded_as_timed_out(monkeypat
     res = discover.fetch_domain(object(), "a.org")
     assert res["domain"]["access_issue"] == "" and res["domain"]["found"] and res["domain"]["source"] == "live"
     assert len(res["entries"]) == 1
-    assert not discover.timed_out(res)
+    assert res["slow_hosts"] == ["a.org"]  # the host that timed out still gets its slow-pass try
 
 
 def test_the_second_host_gets_only_the_time_the_first_left(monkeypatch):
@@ -354,7 +370,7 @@ def test_a_refusal_on_www_is_not_hidden_by_a_timeout_on_the_bare_host(monkeypatc
     monkeypatch.setattr(http, "fetch_text", fake_fetch)
     res = discover.fetch_domain(object(), "a.org")
     assert res["domain"]["access_issue"] == "refused automated access (HTTP 403)"
-    assert not discover.timed_out(res)
+    assert res["slow_hosts"] == ["a.org"]  # the host that timed out still gets its slow-pass try
 
 
 def test_time_spent_waiting_for_the_headers_counts_against_the_limit(server):
@@ -380,3 +396,164 @@ def test_a_refusal_on_the_bare_host_is_not_hidden_by_a_timeout_on_www(monkeypatc
 def test_a_long_retry_after_keeps_its_status_in_the_published_reason(code, label):
     error = f"RetryError: too many {code} error responses (Retry-After of 3600 s is longer than the 30 s limit)"
     assert discover.access_issue(None, error) == label
+
+
+def test_a_chain_of_slow_redirects_counts_against_the_limit_as_a_whole(server):
+    url = server("slow_redirects")
+    started = time.monotonic()
+    f = http.fetch_head(http.session(retries=0), url, timeout=(2, 5), max_seconds=1.5)
+    assert time.monotonic() - started < 3.0  # each hop takes 0.7 s, so the chain stops after two or three hops, not ten
+    assert "timed out" in f.error.lower() and Handler.hits <= 4
+
+
+def test_a_redirect_loop_is_reported_as_too_many_redirects_within_the_limit(server):
+    url = server("loop")
+    f = http.fetch_head(http.session(retries=0), url, max_seconds=10)
+    assert f.error.startswith("TooManyRedirects") and Handler.hits == http.MAX_REDIRECTS + 1
+
+
+def test_the_certificate_search_is_skipped_when_little_time_is_left(monkeypatch):
+    looked = []
+    calls = []
+
+    def fake_head(sess, url, **kw):
+        calls.append(kw.get("max_seconds"))
+        return http.Fetched(url, url, None, "", None, "", b"", False, error="SSLError/MaxRetryError/SSLError/SSLCertVerificationError: CERTIFICATE_VERIFY_FAILED")
+
+    monkeypatch.setattr(http, "fetch_head", fake_head)
+    monkeypatch.setattr(http, "aia_bundle", lambda host: looked.append(host) or "bundle.pem")
+    http.fetch_text(object(), "https://a.org/cms-hpt.txt", max_seconds=http.AIA_MIN_SECONDS - 1)
+    assert looked == [] and len(calls) == 1
+    ticks = iter([0, 10, 40, 40, 40])  # fetch_text starts, the first try ends at 10 s, the certificate search ends at 40 s
+    monkeypatch.setattr(http.time, "monotonic", lambda: next(ticks))
+    http.fetch_text(object(), "https://a.org/cms-hpt.txt", max_seconds=60)
+    assert looked == ["a.org"] and len(calls) == 3 and calls[2] == 20  # the retry gets the 20 s that are left, not a fresh 60 s
+
+
+def answer(url, status=None, body=b"", error=""):
+    return http.Fetched(url, url, status, "text/html" if status else "", None, "", body, False, error=error)
+
+
+def test_a_timeout_on_one_host_is_kept_over_a_404_on_the_other_and_only_that_host_is_tried_again(monkeypatch):
+    log = []
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        log.append((url, timeout[1]))
+        if "//www." not in url:
+            return answer(url, 404, b"missing")
+        if timeout[1] < http.SLOW_READ_TIMEOUT:
+            return answer(url, error="ReadTimeout: slow")
+        return answer(url, 200, b"location-name: A\nmrf-url: https://a.org/a.csv\n")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    first = discover.fetch_domain(object(), "a.org")
+    assert first["domain"]["access_issue"] == "timed out" and first["domain"]["error"].startswith("ReadTimeout")
+    assert first["slow_hosts"] == ["www.a.org"] and discover.timed_out(first)
+    log.clear()
+    dom, ent = discover.crawl(["a.org"], workers=1)
+    slow_calls = [u for u, t in log if t == http.SLOW_READ_TIMEOUT]
+    assert slow_calls == ["https://www.a.org/cms-hpt.txt"]  # only the host that timed out; the bare host answered 404
+    assert bool(dom.iloc[0]["found"]) and len(ent) == 1  # a file served only by the slow host is not missed
+
+
+def test_without_a_timeout_a_404_beats_a_web_page_and_a_tls_error(monkeypatch):
+    pages = {"//www.": answer("u", 200, b"<html>hi</html>")}
+    monkeypatch.setattr(http, "fetch_text", lambda sess, url, **kw: pages["//www."] if "//www." in url else answer(url, 404, b"x"))
+    assert discover.fetch_domain(object(), "a.org")["domain"]["access_issue"] == "no cms-hpt.txt (HTTP 404)"
+    monkeypatch.setattr(http, "fetch_text", lambda sess, url, **kw: answer(url, error="SSLError: bad certificate") if "//www." in url else answer(url, 404, b"x"))
+    assert discover.fetch_domain(object(), "a.org")["domain"]["access_issue"] == "no cms-hpt.txt (HTTP 404)"
+    monkeypatch.setattr(http, "fetch_text", lambda sess, url, **kw: answer(url, error="NameResolutionError: no such host") if "//www." in url else answer(url, error="ReadTimeout: slow"))
+    res = discover.fetch_domain(object(), "a.org")
+    assert res["domain"]["access_issue"] == "timed out" and res["slow_hosts"] == ["a.org"]
+
+
+def test_a_host_that_was_skipped_for_lack_of_time_gets_its_turn_in_the_slow_pass(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(discover.time, "monotonic", clock)
+    log = []
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        log.append((url, timeout[1]))
+        if timeout[1] < http.SLOW_READ_TIMEOUT:
+            clock.now += discover.DOMAIN_SECONDS - 5  # the first host uses nearly all the time and times out
+            return answer(url, error="ReadTimeout: slow")
+        if "//www." in url:
+            return answer(url, 200, b"location-name: A\nmrf-url: https://a.org/a.csv\n")
+        return answer(url, error="ReadTimeout: slow")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    first = discover.fetch_domain(object(), "a.org")
+    assert [u for u, _ in log] == ["https://a.org/cms-hpt.txt"]  # www. was not started in the main pass
+    assert first["slow_hosts"] == ["a.org", "www.a.org"]
+    log.clear()
+    dom, ent = discover.crawl(["a.org"], workers=1)
+    assert bool(dom.iloc[0]["found"]) and len(ent) == 1  # the file on www. is found in the slow pass
+
+
+def test_the_slow_pass_keeps_the_other_hosts_answer_when_it_still_fails(monkeypatch):
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        if "//www." not in url:
+            return answer(url, 404, b"missing")
+        if timeout[1] < http.SLOW_READ_TIMEOUT:
+            return answer(url, error="ReadTimeout: slow")
+        return answer(url, error="SSLError: certificate verify failed")  # in the slow pass www. fails in another way
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    dom, _ = discover.crawl(["a.org"], workers=1)
+    row = dom.iloc[0]
+    assert row["access_issue"] == "no cms-hpt.txt (HTTP 404)" and row["http_status"] == 404  # the 404 is not lost
+
+
+def test_a_refused_connection_or_a_5xx_ranks_with_a_timeout_ahead_of_a_404(monkeypatch):
+    for error, status in [("ConnectionError: refused", None), ("RetryError: too many 503 error responses", None)]:
+        monkeypatch.setattr(http, "fetch_text", lambda sess, url, e=error, **kw: answer(url, 404, b"x") if "//www." in url else answer(url, error=e))
+        issue = discover.fetch_domain(object(), "a.org")["domain"]["access_issue"]
+        assert issue in ("connection failed", "HTTP 503"), issue  # not "no cms-hpt.txt": the other host may have the file
+
+
+def test_a_retry_after_value_with_the_digits_429_does_not_make_a_503_a_rate_limit():
+    error = "RetryError: too many 503 error responses (Retry-After of 4290 s is longer than the 30 s limit)"
+    assert discover.access_issue(None, error) == "HTTP 503"
+
+
+def test_a_stalled_server_is_not_waited_on_for_the_full_read_timeout_when_little_time_is_left(server):
+    url = server("stall_headers")  # sends nothing for 4 s
+    started = time.monotonic()
+    f = http.fetch_head(http.session(retries=0), url, timeout=(5, 30), max_seconds=0.5)
+    assert time.monotonic() - started < 2.0  # the 30 s read timeout is cut to the 0.5 s that were left
+    assert "timed out" in f.error.lower() and discover.access_issue(f.status, f.error) == "timed out"
+
+
+@pytest.mark.parametrize("mode, expected", [("stall_headers", "timed out"), ("limited", "rate-limited automated access (HTTP 429)")])
+def test_the_cause_survives_a_long_url(server, mode, expected):
+    # a production session retries once, and requests then wraps the cause after the URL: a redirect target of
+    # 140 characters pushed "ReadTimeout" and "too many 429 error responses" out of the 200 kept characters
+    url = server(mode).replace("/cms-hpt.txt", "/-/media/" + "a" * 160 + "/wfb_cms-hpt.txt?rev=1")
+    f = http.fetch_head(http.session(retries=1), url, timeout=(2, 2), max_seconds=2)
+    assert discover.access_issue(f.status, f.error) == expected, f.error
+
+
+@pytest.mark.parametrize("host_path", ["/cms-hpt.txt", "/-/media/" + "a" * 160 + "/wfb_cms-hpt.txt"])
+def test_a_real_tls_certificate_error_is_reported_and_does_not_crash_the_crawl(tmp_path, host_path, monkeypatch):
+    looked = []
+    monkeypatch.setattr(http, "aia_bundle", lambda host: looked.append(host) or None)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    srv.socket = self_signed_context(tmp_path).wrap_socket(srv.socket, server_side=True)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"https://127.0.0.1:{srv.server_port}{host_path}"
+        for fetch in (http.fetch_head, http.fetch_text):
+            f = fetch(http.session(retries=1), url)
+            assert discover.access_issue(f.status, f.error) == "TLS certificate error", f.error
+            assert "SSLCertVerificationError" in f.error
+        assert looked == ["127.0.0.1"]  # the missing-certificate search still runs, once, for fetch_text
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("mode", ["bad_ipv6_location", "latin1_location"])
+def test_a_redirect_the_client_cannot_parse_is_one_failed_website_not_a_crashed_crawl(server, mode):
+    url = server(mode)
+    f = http.fetch_text(http.session(retries=1), url)
+    assert f.status is None and f.error and discover.access_issue(f.status, f.error) == "connection failed"

@@ -150,6 +150,10 @@ def test_head_mrf_reads_date_from_first_16_kb_only():
             self.status_code, self.headers, self.url = status, headers, "https://h.org/a.csv"
             self.sent = 0
             self.raw = self
+            self.is_redirect = False
+
+        def close(self):
+            pass
 
         def read1(self, amt=None, decode_content=None):
             # a server that ignores Range and starts sending the whole file, one network read at a time

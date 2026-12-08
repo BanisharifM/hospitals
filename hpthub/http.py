@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
+
+from urllib.parse import urljoin, urlparse
 
 import requests
 import urllib3
@@ -53,6 +56,7 @@ CONNECT_TIMEOUT = 10  # seconds to open a connection
 READ_TIMEOUT = 20  # the longest wait for the next bytes
 SLOW_READ_TIMEOUT = 90  # for the one extra try a slow website gets at the end of a crawl
 FETCH_SECONDS = 60  # in all, to read one small file
+AIA_MIN_SECONDS = 30  # looking for a missing certificate takes up to this long, so it is skipped with less time left
 MAX_REDIRECTS = 10  # requests allows 30: a redirect loop cost one website about 30 requests in a second
 READ_CHUNK = 65536
 
@@ -85,6 +89,18 @@ def read_body(response, max_bytes: int, max_seconds: float) -> tuple[bytes, Exce
     return bytes(buf), None
 
 
+def error_text(e: Exception) -> str:
+    """One line for a failed request. The exception types and the status of a retry that gave up come first, because
+    the text that follows is cut and a long URL would push the cause out of it (access_issue reads the cause)."""
+    full, kinds = str(e), []
+    while e is not None and len(kinds) < 6:
+        kinds.append(type(e).__name__)
+        nxt = e.__cause__ or e.__context__ or getattr(e, "reason", None)
+        e = nxt if isinstance(nxt, BaseException) else None  # urllib3 sets .reason to a plain string on SSLCertVerificationError
+    gave_up = re.search(r"too many \d{3} error responses", full)
+    return "/".join(kinds) + ": " + (gave_up.group(0) + " " if gave_up else "") + full[:200]
+
+
 def session(retries: int = 3, max_redirects: int = MAX_REDIRECTS) -> requests.Session:
     s = requests.Session()
     s.max_redirects = max_redirects
@@ -114,6 +130,29 @@ class Fetched:
     error: str = ""
 
 
+def get_within(sess: requests.Session, url: str, *, started: float, max_seconds: float, max_redirects: int = MAX_REDIRECTS, **kwargs):
+    """sess.get(stream=True) that follows redirects itself, so that the time left counts at every hop.
+
+    requests gives each hop its own timeout, so a chain of slow redirects could take several times ``max_seconds``.
+    The timeouts are cut to the time left for each hop. A session that retries makes the worst case about twice the limit.
+    The caller closes the response. Raises ReadTimeout when the time is up and TooManyRedirects past ``max_redirects``."""
+    for _ in range(max_redirects + 1):
+        left = max_seconds - (time.monotonic() - started)
+        if left <= 0:
+            raise requests.exceptions.ReadTimeout(f"no answer after {max_seconds:.0f} s")
+        t = kwargs.get("timeout")  # each hop (and its one retry) waits at most the time that is left
+        if isinstance(t, tuple):
+            kwargs["timeout"] = (min(t[0], left), min(t[1], left))
+        elif t is not None:
+            kwargs["timeout"] = min(t, left)
+        r = sess.get(url, stream=True, allow_redirects=False, **kwargs)
+        if not r.is_redirect:
+            return r
+        r.close()
+        url = urljoin(url, r.headers["Location"])
+    raise requests.exceptions.TooManyRedirects(f"more than {max_redirects} redirects")
+
+
 def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
                timeout: float | tuple[float, float] = (CONNECT_TIMEOUT, READ_TIMEOUT), verify: bool | str = True,
                max_seconds: float = FETCH_SECONDS) -> Fetched:
@@ -124,7 +163,7 @@ def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
     """
     started = time.monotonic()  # max_seconds counts from here: connecting and waiting for the headers use it up too
     try:
-        with sess.get(url, stream=True, timeout=timeout, allow_redirects=True, verify=verify) as r:
+        with get_within(sess, url, started=started, max_seconds=max_seconds, timeout=timeout, verify=verify) as r:
             # Only a 200 is ever parsed; the page that comes with 403, 404 and the like is thrown away, so it is not read
             left = max_seconds - (time.monotonic() - started)
             body, problem = read_body(r, max_bytes, left) if r.status_code == 200 else (b"", None)
@@ -143,8 +182,8 @@ def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
                 body=body,
                 truncated=len(body) >= max_bytes,
             )
-    except requests.RequestException as e:
-        return Fetched(url, url, None, "", None, "", b"", False, error=type(e).__name__ + ": " + str(e)[:200])
+    except (requests.RequestException, ValueError) as e:  # ValueError: requests cannot parse a bad Location header
+        return Fetched(url, url, None, "", None, "", b"", False, error=error_text(e))
 
 
 _AIA_BUNDLES: dict[str, str] = {}
@@ -194,12 +233,15 @@ def fetch_text(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
                timeout: float | tuple[float, float] = (CONNECT_TIMEOUT, READ_TIMEOUT),
                max_seconds: float = FETCH_SECONDS) -> Fetched:
     """fetch_head, retrying once with the missing intermediate certificate on a TLS error."""
+    started = time.monotonic()
     f = fetch_head(sess, url, max_bytes=max_bytes, timeout=timeout, max_seconds=max_seconds)
-    if f.error and "SSL" in f.error and "CERTIFICATE_VERIFY_FAILED" in f.error:
-        from urllib.parse import urlparse
+    left = max_seconds - (time.monotonic() - started)
+    if f.error and "SSLCertVerificationError" in f.error and left >= AIA_MIN_SECONDS:
         bundle = aia_bundle(urlparse(url).hostname or "")
         if bundle:
-            f = fetch_head(sess, url, max_bytes=max_bytes, timeout=timeout, verify=bundle, max_seconds=max_seconds)
+            left = max_seconds - (time.monotonic() - started)  # looking for the certificate took some of it
+            if left > 0:
+                f = fetch_head(sess, url, max_bytes=max_bytes, timeout=timeout, verify=bundle, max_seconds=left)
     return f
 
 
