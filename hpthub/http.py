@@ -42,7 +42,9 @@ class PoliteRetry(Retry):
         if response is not None:
             wait = self.get_retry_after(response)
             if wait is not None and wait > MAX_RETRY_AFTER_SECONDS:
-                reason = ResponseError(f"Retry-After of {wait:.0f} s is longer than the {MAX_RETRY_AFTER_SECONDS} s limit")
+                # worded like urllib3's own "too many 429 error responses", so the status still shows in the error
+                reason = ResponseError(f"too many {response.status} error responses "
+                                       f"(Retry-After of {wait:.0f} s is longer than the {MAX_RETRY_AFTER_SECONDS} s limit)")
                 raise MaxRetryError(_pool, url, reason)
         return super().increment(method, url, response, error, _pool, _stacktrace)
 
@@ -65,8 +67,7 @@ def read_body(response, max_bytes: int, max_seconds: float) -> tuple[bytes, Exce
     buf = bytearray()
     deadline = time.monotonic() + max_seconds
     raw = response.raw
-    # read1 returns after one network read; read waits until the buffer is full (urllib3 before 2.0 has no read1)
-    read = raw.read1 if hasattr(raw, "read1") else raw.read
+    read = raw.read1  # returns after one network read (urllib3 2.2 or later); read() waits until the buffer is full
     try:
         while len(buf) < max_bytes:
             if time.monotonic() >= deadline:

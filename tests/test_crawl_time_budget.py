@@ -79,6 +79,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b"x" * 50)
                     self.wfile.flush()
                     time.sleep(0.2)
+            elif type(self).mode == "limited":
+                self.send_response(429)
+                self.send_header("Retry-After", "3600")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
             elif type(self).mode == "not_found":
                 self.send_response(404)
                 self.send_header("Content-Length", "3000000")
@@ -273,3 +278,44 @@ def test_a_redirect_loop_is_followed_for_a_few_hops_only(server):
     f = http.fetch_head(http.session(retries=0), url)
     assert f.error.startswith("TooManyRedirects")
     assert Handler.hits == 11  # the first request and 10 redirects
+
+
+def test_a_429_with_a_long_retry_after_is_still_reported_as_rate_limited(server):
+    Handler.mode = "limited"
+    url = server("limited")
+    f = http.fetch_head(http.session(retries=3), url)
+    assert f.status is None and "429" in f.error
+    assert discover.access_issue(f.status, f.error) == "rate-limited automated access (HTTP 429)"
+    assert Handler.hits == 1  # it did not wait for the hour
+
+
+def test_the_slow_pass_allows_more_time_to_read_the_file(monkeypatch):
+    seen = []
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        seen.append((timeout[1], max_seconds))
+        if timeout[1] < http.SLOW_READ_TIMEOUT:
+            return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+        return http.Fetched(url, url, 200, "text/plain", None, "", b"location-name: A\nmrf-url: https://a.org/a.csv\n", False)
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    discover.crawl(["slow.org"], workers=1)
+    main_pass = [s for s in seen if s[0] == http.READ_TIMEOUT]
+    slow_pass = [s for s in seen if s[0] == http.SLOW_READ_TIMEOUT]
+    assert main_pass and slow_pass
+    assert slow_pass[0][1] > main_pass[0][1]
+
+
+def test_a_file_read_from_the_second_host_is_not_recorded_as_timed_out(monkeypatch):
+    body = b"location-name: A\nmrf-url: https://a.org/a.csv\n"
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        if "//www." in url:
+            return http.Fetched(url, url, 200, "text/plain", None, "", body, False)
+        return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    res = discover.fetch_domain(object(), "a.org")
+    assert res["domain"]["access_issue"] == "" and res["domain"]["found"] and res["domain"]["source"] == "live"
+    assert len(res["entries"]) == 1
+    assert not discover.timed_out(res)

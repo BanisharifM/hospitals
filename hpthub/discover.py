@@ -219,13 +219,13 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False) -
         if attempts and time.monotonic() - started >= budget:
             break  # the first host used the time: keep its answer
         url = f"https://{host}/cms-hpt.txt"
-        f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=timeout, max_seconds=min(budget, http.FETCH_SECONDS))
+        f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=timeout, max_seconds=budget)
         attempts.append(access_issue(f.status, f.error, f.body))
         if not attempts[-1]:
             break
     issue = attempts[-1] if all(attempts) else ""
     # report the most informative failure (a 403 on www beats a DNS miss on the bare host)
-    for a in attempts:
+    for a in attempts if issue else ():  # only when every host failed: a file read from www. is not "timed out"
         if a.startswith(("refused", "rate-limited", "TLS", "timed out")):
             issue = a
             break
