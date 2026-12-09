@@ -889,3 +889,5 @@ ccn,domains,source,note
 110100,jeffersonhosp.com,manual,"Jefferson Hospital (Louisville, GA) was matched to ahn.org's Jefferson Hospital (PA) via the broad jefferson system rule; its own cms-hpt.txt lists it"
 110124,wmhweb.com,manual,"Wayne Memorial Hospital (Jesup, GA) had an unrelated wmh.org entry alongside its own wmhweb.com; dropped the wrong one"
 250085,myforrest.org,manual,"Marion General Hospital (Columbia, MS) was matched to marionhealth.com (the Indiana hospital of the same name); myforrest.org's cms-hpt.txt lists it under Forrest Health"
+161364,jchc.org,manual,"its cms-hpt.txt lists Jefferson County Health Center; home page gives 2000 South Main Street, Fairfield, Iowa 52556; jeffersoncountyhealthcenter.org/cms-hpt.txt redirects to the jchc.org home page, see #52 (checked 2026-12-08)"
+251326,myforrest.org,manual,"Jefferson Davis Community Hospital (Prentiss, MS) is listed in myforrest.org's cms-hpt.txt under Forrest Health; the Jefferson Health website was removed, see #52 (checked 2026-12-08)"
