@@ -606,6 +606,18 @@ def _is_error(status) -> bool:
     return not 200 <= code < 300
 
 
+def _query_format(u: str) -> str:
+    """The format a link declares in its query string (?fileType=CSV, ?format=json), matched
+    exactly and case-insensitively. Values like CSVKENTIFIELD or CSV__;!!... are not formats."""
+    from urllib.parse import parse_qsl, urlparse
+    for key, value in parse_qsl(urlparse(u).query, keep_blank_values=True):
+        if key.lower() in ("filetype", "format"):
+            for ext, fmt in _FORMATS:
+                if value.strip().lower() == ext:
+                    return fmt
+    return ""
+
+
 def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: str = "",
                status=None) -> str:
     """Best guess of the price file's format: the file name the server gives
@@ -618,6 +630,10 @@ def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: 
         for ext, fmt in _FORMATS:
             if path.endswith("." + ext) or path.endswith(f".{ext}.gz"):
                 return fmt
+    for u in (url, final_url):  # API-style links declare the format: ...Reports.aspx?fileType=CSV
+        fmt = _query_format(u) if u else ""
+        if fmt:
+            return fmt
     if _is_error(status):
         return ""
     ct = (content_type or "").lower()

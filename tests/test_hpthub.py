@@ -371,6 +371,18 @@ def test_ein_from_server_filename():
     assert ein.from_parts("https://p.com/d.aspx", "", "https://cdn.com/23-1689692_x_standardcharges.json") == ("23-1689692", "")
 
 
+def test_mrf_format_reads_query_string():
+    # API-style price-file links declare the format as a query parameter (issue #41)
+    base = "https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=x"
+    assert mrf_format(base + "&fileType=CSV") == "csv"
+    assert mrf_format(base + "&type=CDMWithoutLabel&FileType=json") == "json"
+    assert mrf_format("https://a.org/download.aspx?format=CSV") == "csv"
+    assert mrf_format(base + "&fileType=CSVKENTIFIELD") == ""  # not an exact format value
+    assert mrf_format(base + "&fileType=CSV__;!!abc") == ""  # email-security junk
+    assert mrf_format(base + "&fileType=") == ""
+    assert mrf_format(base + "&fileType=CSV", status=404) == "csv"  # like a path extension, not a server answer
+
+
 def test_mrf_format_ignores_error_page():
     # A broken link (403/404) sends back an HTML error page, not a price file (issue #3)
     url = "https://a.org/price-transparency/json/x_standardcharges.ashx"
