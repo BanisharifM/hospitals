@@ -196,6 +196,13 @@ def test_the_shared_session_still_honours_a_short_retry_after(server):
     assert Handler.hits == 2
 
 
+def test_a_retry_wait_that_cannot_fit_does_not_send_another_request(server):
+    with http.session(retries=1) as sess:
+        f = http.fetch_head(sess, server("retry_after_short"), max_seconds=0.5)
+    assert f.status is None and discover.access_issue(f.status, f.error) == "timed out", f.error
+    assert Handler.hits == 1
+
+
 def test_head_all_reads_headers_through_a_session_without_retries(monkeypatch):
     seen = {}
 

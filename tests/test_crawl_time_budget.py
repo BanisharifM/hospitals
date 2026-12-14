@@ -71,6 +71,24 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Retry-After", "0")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+            elif type(self).mode == "header_trickle":
+                self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+                for _ in range(16):
+                    self.wfile.write(b"Example: a\r\n")
+                    time.sleep(0.1)
+                self.wfile.write(b"Connection: close\r\n\r\nok")
+                self.close_connection = True
+            elif type(self).mode in ("redirect_body", "retry_body", "complete_body") and type(self).hits == 1:
+                status = {"redirect_body": 302, "retry_body": 503, "complete_body": 200}[type(self).mode]
+                self.send_response(status)
+                if status == 302:
+                    self.send_header("Location", "/next")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                for _ in range(16):
+                    self.wfile.write(b"x")
+                    time.sleep(0.1)
+                self.close_connection = True
             elif type(self).mode == "trickle":
                 self.send_response(200)
                 self.send_header("Content-Length", "100000")
@@ -650,3 +668,60 @@ def test_the_give_up_message_names_the_wait_rounded_up_so_it_is_always_longer_th
     with pytest.raises(http.MaxRetryError) as e:
         http.PoliteRetry(total=3).increment("GET", "http://x/", response=response)
     assert f"Retry-After of {shown} s is longer than the {http.MAX_RETRY_AFTER_SECONDS} s limit" in str(e.value.reason)
+
+
+@pytest.mark.parametrize("mode", ["header_trickle", "redirect_body", "retry_body"])
+def test_internal_reads_share_the_fetch_deadline(server, mode):
+    url = server(mode)
+    with http.session(retries=int(mode == "retry_body")) as sess:
+        started = time.monotonic()
+        f = http.fetch_head(sess, url, timeout=(2, 2), max_seconds=0.5)
+        elapsed = time.monotonic() - started
+    assert elapsed < 1.2, elapsed
+    assert f.status is None and discover.access_issue(f.status, f.error) == "timed out", f.error
+    assert Handler.hits == 1
+
+
+@pytest.mark.parametrize("mode", ["complete_body", "retry_body", "redirect_body", "ok"])
+def test_a_response_completing_within_the_budget_is_kept(server, mode):
+    with http.session(retries=1) as sess:
+        f = http.fetch_head(sess, server(mode), timeout=0.7, max_seconds=2.2)
+    assert f.status == 200 and f.error == ""
+    assert (f.body == b"x" * 16) if mode == "complete_body" else f.body.startswith(b"location")
+    assert Handler.hits == (2 if mode in ("retry_body", "redirect_body") else 1)
+
+
+def test_a_stream_is_not_read_after_its_deadline(server):
+    url = server("complete_body")
+    with http.session(retries=0) as sess:
+        with http.get_within(sess, url, started=time.monotonic(), max_seconds=0.5) as response:
+            time.sleep(0.55)
+            with pytest.raises(requests.ConnectionError, match="timed out"):
+                _ = response.content
+        refused = http.fetch_head(sess, url, max_seconds=0)
+        assert discover.access_issue(refused.status, refused.error) == "timed out" and Handler.hits == 1
+
+
+def test_a_slow_read_through_a_proxy_obeys_the_deadline(server):
+    with http.session(retries=0) as sess:
+        sess.trust_env = False
+        sess.proxies["http"] = server("header_trickle")
+        started = time.monotonic()
+        f = http.fetch_head(sess, "http://example.invalid/", max_seconds=0.5)
+        assert time.monotonic() - started < 1.2
+        assert f.status is None and discover.access_issue(f.status, f.error) == "timed out", f.error
+
+
+def test_the_time_limit_holds_over_tls_too(tmp_path, monkeypatch):
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as srv:
+        srv.socket = self_signed_context(tmp_path).wrap_socket(srv.socket, server_side=True)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        monkeypatch.setattr(Handler, "mode", "header_trickle")
+        try:
+            with http.session(retries=0) as sess, pytest.warns(http.urllib3.exceptions.InsecureRequestWarning):
+                started = time.monotonic()
+                f = http.fetch_head(sess, f"https://127.0.0.1:{srv.server_port}/", max_seconds=0.5, verify=False)
+                assert time.monotonic() - started < 1.2
+                assert f.status is None and discover.access_issue(f.status, f.error) == "timed out", f.error
+        finally:
+            srv.shutdown()

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import math
 import re
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass
+from http.client import HTTPResponse
 
 from urllib.parse import urljoin, urlparse
 
@@ -22,6 +25,7 @@ USER_AGENT = (
 
 
 MAX_RETRY_AFTER_SECONDS = 30
+_deadline: ContextVar[float | None] = ContextVar("response_deadline", default=None)
 
 
 class PoliteRetry(Retry):
@@ -37,6 +41,15 @@ class PoliteRetry(Retry):
             return super().get_retry_after(response)
         except (InvalidHeader, ValueError, OverflowError):  # "1.5", "soon", two values, a date past year 9999
             return None  # urllib3 raises on these both when it increments and when it sleeps: treat them as absent
+
+    def sleep(self, response=None):
+        deadline = _deadline.get()
+        if deadline is not None:
+            # urllib3 discards read errors while draining a response before retrying.
+            wait = self.get_retry_after(response) if response is not None and self.respect_retry_after_header else None
+            if time.monotonic() + (wait or self.get_backoff_time()) >= deadline:
+                raise requests.exceptions.ReadTimeout("timed out before retry")
+        super().sleep(response)
 
     def increment(self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None):
         if isinstance(error, NewConnectionError):
@@ -102,6 +115,64 @@ def error_text(e: Exception) -> str:
     return "/".join(kinds) + ": " + (gave_up.group(0) + " " if gave_up else "") + full[:200]
 
 
+class _DeadlineReader(io.RawIOBase):
+    """Apply both time limits below buffering, including reads made inside the HTTP libraries."""
+
+    def __init__(self, raw, sock, deadline):
+        self.raw, self.sock, self.deadline = raw, sock, deadline
+        self.timeout = sock.gettimeout()
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("response read timed out")
+        if self.timeout is not None and self.timeout <= left:
+            return self.raw.readinto(buffer)
+        self.sock.settimeout(left)
+        try:
+            return self.raw.readinto(buffer)
+        finally:
+            self.sock.settimeout(self.timeout)
+
+    def close(self):
+        self.raw.close()
+        super().close()
+
+
+class _DeadlineResponse(HTTPResponse):
+    def __init__(self, sock, *args, **kwargs):
+        super().__init__(sock, *args, **kwargs)
+        deadline = _deadline.get()
+        if deadline is not None:
+            self.fp = io.BufferedReader(_DeadlineReader(self.fp.detach(), sock, deadline))
+
+
+def _configure_pools(manager):
+    # Keep the original connection type, including TLS and proxy transports. Never change the shared pool map.
+    pools = manager.pool_classes_by_scheme.copy()
+    for scheme, pool in pools.items():
+        if pool.ConnectionCls.response_class is not _DeadlineResponse:
+            class DeadlinePool(pool):
+                class ConnectionCls(pool.ConnectionCls):
+                    response_class = _DeadlineResponse
+
+            pools[scheme] = DeadlinePool
+    manager.pool_classes_by_scheme = pools
+    return manager
+
+
+class _DeadlineAdapter(HTTPAdapter):
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        _configure_pools(self.poolmanager)
+
+    def proxy_manager_for(self, *args, **kwargs):
+        return _configure_pools(super().proxy_manager_for(*args, **kwargs))
+
+
 def session(retries: int = 3, max_redirects: int = MAX_REDIRECTS) -> requests.Session:
     s = requests.Session()
     s.max_redirects = max_redirects
@@ -112,7 +183,7 @@ def session(retries: int = 3, max_redirects: int = MAX_REDIRECTS) -> requests.Se
     retry = PoliteRetry(total=retries, connect=min(retries, 1), read=min(retries, 1), other=0, status=retries,
                         backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504),
                         allowed_methods=("GET", "HEAD"), respect_retry_after_header=True)
-    adapter = HTTPAdapter(max_retries=retry, pool_connections=32, pool_maxsize=32)
+    adapter = _DeadlineAdapter(max_retries=retry, pool_connections=32, pool_maxsize=32)
     s.mount("http://", adapter)
     s.mount("https://", adapter)
     return s
@@ -135,23 +206,32 @@ def get_within(sess: requests.Session, url: str, *, started: float, max_seconds:
     """sess.get(stream=True) that follows redirects itself, so that the time left counts at every hop.
 
     requests gives each hop its own timeout, so a chain of slow redirects could take several times ``max_seconds``.
-    The timeouts are cut to the time left for each hop. A session that retries makes the worst case about twice the limit.
+    Each hop and each underlying response read on a crawl session share the same deadline.
     The caller closes the response. Raises ReadTimeout when the time is up and TooManyRedirects past ``max_redirects``."""
-    for _ in range(max_redirects + 1):
-        left = max_seconds - (time.monotonic() - started)
-        if left <= 0:
-            raise requests.exceptions.ReadTimeout(f"no answer after {max_seconds:.0f} s")
-        t = kwargs.get("timeout")  # each hop (and its one retry) waits at most the time that is left
-        if isinstance(t, tuple):
-            kwargs["timeout"] = (min(t[0], left), min(t[1], left))
-        elif t is not None:
-            kwargs["timeout"] = min(t, left)
-        r = sess.get(url, stream=True, allow_redirects=False, **kwargs)
-        if not r.is_redirect:
-            return r
-        r.close()
-        url = urljoin(url, r.headers["Location"])
-    raise requests.exceptions.TooManyRedirects(f"more than {max_redirects} redirects")
+    deadline = started + max_seconds
+    token = _deadline.set(deadline)
+    try:
+        for _ in range(max_redirects + 1):
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise requests.exceptions.ReadTimeout(f"no answer after {max_seconds:.0f} s")
+            t = kwargs.get("timeout")  # each hop (and its one retry) waits at most the time that is left
+            if isinstance(t, tuple):
+                kwargs["timeout"] = (min(t[0], left), min(t[1], left))
+            elif t is not None:
+                kwargs["timeout"] = min(t, left)
+            r = sess.get(url, stream=True, allow_redirects=False, **kwargs)
+            if not r.is_redirect:
+                return r
+            r.close()
+            url = urljoin(url, r.headers["Location"])
+        raise requests.exceptions.TooManyRedirects(f"more than {max_redirects} redirects")
+    except requests.RequestException as e:
+        if time.monotonic() >= deadline:
+            raise requests.exceptions.ReadTimeout(f"request timed out after {max_seconds:.0f} s") from e
+        raise
+    finally:
+        _deadline.reset(token)
 
 
 def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
