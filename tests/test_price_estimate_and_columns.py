@@ -26,6 +26,7 @@ def test_every_format_the_crawler_can_report_is_either_estimated_or_deliberately
 def test_mrf_last_updated_on_is_carried_forward_and_published():
     assert "mrf_last_updated_on" in discover.HEAD_COLS
     assert "mrf_last_updated_on" in site.CATALOG_COLUMNS
+    assert "mrf_last_updated_on_iso" in site.CATALOG_COLUMNS
 
 
 def test_carry_head_reuses_the_date_from_the_previous_crawl(tmp_path, monkeypatch):
@@ -58,3 +59,40 @@ def test_an_overlong_last_updated_on_is_dropped(date, expected):
     json_head = f'{{"hospital_name": "A", "last_updated_on": "{date}"}}'.encode()
     assert discover.last_updated_on(csv_head) == expected
     assert discover.last_updated_on(json_head) == expected
+
+
+# the values below are the formats found in data/catalog.csv, plus impossible dates and look-alikes that are not in it yet
+@pytest.mark.parametrize("raw, iso", [
+    ("2026-07-01", "2026-07-01"),
+    ("5/23/2026", "2026-05-23"),     # month first: the CMS rule for CSV files
+    ("01/08/2026", "2026-01-08"),    # not read as 1 August
+    ("4/9/2026", "2026-04-09"),
+    ("12/31/2025", "2025-12-31"),
+    ("02/29/2024", "2024-02-29"),
+    ("06-30-26", ""),                # CCNs 050226, 050854
+    ("4/22/26", ""),                 # CCN 194103: two-digit year
+    ("dba Rice Medical Center", ""), # CCN 451312: a hospital name
+    ("13/5/2026", ""),               # no 13th month
+    ("2026-02-30", ""),
+    ("02/29/2025", ""),
+    ("2026-13-01", ""),
+    ("2026/07/01", ""),
+    ("\uff12\uff10\uff12\uff16-07-01", ""),  # full-width digits
+    ("", ""),
+])
+def test_the_iso_date_of_a_last_updated_on(raw, iso):
+    assert site.iso_date(raw) == iso
+
+
+def test_the_catalog_keeps_the_raw_last_updated_on_and_adds_its_iso_date(tmp_path, monkeypatch):
+    disc = tmp_path / "data" / "discovery"
+    disc.mkdir(parents=True)
+    raw = ["2026-07-01", "5/23/2026", "06-30-26", "dba Rice Medical Center", ""]
+    pd.DataFrame([{"ccn": f"{i:06d}", "hpt_txt_domain": "a.org", "match_status": "matched", "mrf_url": f"https://a.org/{i}.csv",
+                   "mrf_last_updated_on": r} for i, r in enumerate(raw, 1)]).to_csv(disc / "hospital_mrfs.csv", index=False)
+    reg = pd.DataFrame({"ccn": [f"{i:06d}" for i in range(1, 6)], "name": list("ABCDE"), "state": ["IL"] * 5, "beds": ["1"] * 5})
+    monkeypatch.setattr(site, "ROOT", tmp_path)
+    monkeypatch.setattr(site.registry, "load", lambda *a, **k: reg.copy())
+    cat = site.catalog()
+    assert list(cat["mrf_last_updated_on"]) == raw
+    assert list(cat["mrf_last_updated_on_iso"]) == ["2026-07-01", "2026-05-23", "", "", ""]
