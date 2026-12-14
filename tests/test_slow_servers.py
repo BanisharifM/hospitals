@@ -22,9 +22,6 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def do_HEAD(self):
-        self.do_GET()
-
     def _headers(self, status, length=None, extra=()):
         self.send_response(status)
         for k, v in extra:
