@@ -43,7 +43,7 @@ const words = (s) => String(s ?? "").split(/\s+/).filter(Boolean);
 export const confidenceLevel = (n) => (n >= HIGH_CONFIDENCE ? "high" : n >= MEDIUM_CONFIDENCE ? "medium" : "low");
 
 function statusOf(r) {
-  if (r.hpt_exempt === "True" || String(r.exempt_note).startsWith("possibly")) return "exempt";
+  if (r.hpt_exempt === "True") return "exempt";
   if (r.txt_check === "pass") return "pass";
   if (r.txt_check === "fail") return "fail";
   return "amber";
@@ -63,8 +63,6 @@ function fileOf(r) {
     viaGet: /^GET/.test(r.mrf_check_method || ""),
     matchStatus: r.match_status || "",
     confidence: +r.confidence || 0,
-    contactName: r.contact_name || "",
-    contactEmail: r.contact_email || "",
     raw: r,
   };
 }
@@ -91,6 +89,9 @@ export function buildHospitals(data) {
       ownership: r.ownership, beds: +r.beds || 0, campuses: +r.n_campuses || 0,
       system: r.system, owners: r.owners, publicParent: r.public_parent,
       status, reason: status === "exempt" ? r.exempt_note : r.txt_check_reason,
+      // State psychiatric hospitals: exempt only if purely forensic (45 CFR 180.30(b)(3)), which public data does not show.
+      // Their own result is kept; summarize() counts them on their own, outside the compliance share.
+      mayBeExempt: r.hpt_exempt !== "True" && String(r.exempt_note).startsWith("possibly"),
       domain: r.hpt_txt_domain, accessIssue: r.hpt_txt_access_issue, source: r.hpt_txt_source, txtUrl: r.hpt_txt_url,
       matchStatus: r.match_status, confidence, eins, ein990: r.ein_990,
       npis: words(r.npis), npiSource: r.npi_source, careCompare: r.care_compare,
@@ -135,19 +136,19 @@ export function einLink(ein, h, { exempt, fac }) {
   return { title: `Not a tax-exempt organization${h.owners ? `. Owners (CMS): ${h.owners}` : ""}` };
 }
 
-const emptyCounts = () => ({ total: 0, pass: 0, amber: 0, fail: 0, exempt: 0 });
+const emptyCounts = () => ({ total: 0, pass: 0, amber: 0, fail: 0, exempt: 0, mayBeExempt: 0 });
 const withShare = (c) => {
-  const covered = c.total - c.exempt;
+  const covered = c.total - c.exempt - c.mayBeExempt;
   return { ...c, covered, pct: covered ? c.pass / covered : 0 };
 };
 
-// Counts for the nation and for each state. Exempt hospitals are counted but are not part of the share.
+// Counts for the nation and for each state. Exempt and possibly exempt hospitals are counted but are not part of the share.
 export function summarize(hospitals) {
   const nation = emptyCounts();
   const states = {};
   for (const h of hospitals) {
     const s = (states[h.state] ??= emptyCounts());
-    for (const c of [nation, s]) { c.total++; c[h.status]++; }
+    for (const c of [nation, s]) { c.total++; c[h.mayBeExempt ? "mayBeExempt" : h.status]++; }
   }
   return {
     nation: withShare(nation),
@@ -156,8 +157,8 @@ export function summarize(hospitals) {
 }
 
 // The CSV download: one row per price file (one row for a hospital without any), with the fields below.
-const EXPORT_COLUMNS = ["ccn", "name", "cms_name", "pos_name", "facility_type", "exempt_note", "address", "city", "state", "zip", "beds", "system", "txt_check", "txt_check_reason", "hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "confidence", "match_status", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "contact_name", "contact_email", "ein", "ein_990", "npi", "npis", "npi_source", "owners", "public_parent"];
-const PER_FILE = new Set(["hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "contact_name", "contact_email", "match_status", "confidence", "ein", "npi"]);
+const EXPORT_COLUMNS = ["ccn", "name", "cms_name", "pos_name", "facility_type", "exempt_note", "address", "city", "state", "zip", "beds", "system", "txt_check", "txt_check_reason", "hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "confidence", "match_status", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "mrf_access_issue", "has_contact", "ein", "ein_990", "npi", "npis", "npi_source", "owners", "public_parent"];
+const PER_FILE = new Set(["hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue", "location_name", "source_page_url", "mrf_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_http_status", "mrf_check_method", "mrf_access_issue", "has_contact", "match_status", "confidence", "ein", "npi"]);
 
 export function exportRows(hospitals) {
   const rows = [EXPORT_COLUMNS];

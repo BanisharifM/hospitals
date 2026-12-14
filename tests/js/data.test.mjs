@@ -16,8 +16,9 @@ test("the real data.json builds one hospital per CCN", () => {
 test("every state in the data has a name, and the statuses add up", () => {
   const { nation, states } = summarize(hospitals);
   for (const abbr of Object.keys(states)) assert.ok(STATE_NAMES[abbr], abbr);
-  assert.equal(nation.pass + nation.amber + nation.fail + nation.exempt, nation.total);
-  assert.equal(filterHospitals(hospitals, defaultQuery()).length, nation.covered);
+  assert.equal(nation.pass + nation.amber + nation.fail + nation.exempt + nation.mayBeExempt, nation.total);
+  // The default table hides exempt hospitals but shows possibly exempt ones with their own result (#18).
+  assert.equal(filterHospitals(hospitals, defaultQuery()).length, nation.covered + nation.mayBeExempt);
 });
 
 test("no price-file link reaches the page unless it is a full http(s) link", () => {

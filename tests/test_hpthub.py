@@ -1,3 +1,6 @@
+import csv
+import re
+
 import pandas as pd
 
 from hpthub import hpttxt, registry
@@ -84,6 +87,49 @@ def test_sole_hospital_on_domain_gets_unclaimed_entries():
                          "mrf_url": "u", "source_page_url": ""}])
     m = match(reg, doms, ent)
     assert m.loc[0, "match_status"] == "matched-sole"
+
+
+def test_same_city_siblings_each_keep_only_their_own_entry():
+    """#19: both Houston hospitals get the city bonus and reach 1.0 on both entries; the
+    name without the bonus decides, so neither takes the other's price file."""
+    reg = pd.DataFrame([
+        {"ccn": "450358", "name": "Houston Methodist Hospital", "city": "Houston", "state": "TX", "beds": "1",
+         "domains": "houstonmethodist.org"},
+        {"ccn": "670077", "name": "Houston Methodist West Hospital", "city": "Houston", "state": "TX", "beds": "1",
+         "domains": "houstonmethodist.org"},
+    ])
+    doms = pd.DataFrame([{"domain": "houstonmethodist.org", "found": True}])
+    ent = pd.DataFrame([
+        {"domain": "houstonmethodist.org", "location_name": "Houston Methodist Hospital", "mrf_url": "main", "source_page_url": ""},
+        {"domain": "houstonmethodist.org", "location_name": "Houston Methodist West Hospital", "mrf_url": "west", "source_page_url": ""},
+    ])
+    m = match(reg, doms, ent)
+    assert m.groupby("ccn")["mrf_url"].apply(list).to_dict() == {"450358": ["main"], "670077": ["west"]}
+
+
+def test_sole_hospital_does_not_get_entries_another_hospital_owns_elsewhere():
+    """#19: mercycares.com serves the same cms-hpt.txt as trinityhealthofne.org. Mercy Medical
+    Center (220066) is the only registry hospital on mercycares.com, but the Connecticut
+    hospitals on it are owned on trinityhealthofne.org, so Mercy must not get them."""
+    reg = pd.DataFrame([
+        {"ccn": "220066", "name": "Mercy Medical Ctr", "city": "Springfield", "state": "MA", "beds": "1",
+         "domains": "mercycares.com"},
+        {"ccn": "070002", "name": "St Francis Hospital & Medical Center", "city": "Hartford", "state": "CT", "beds": "1",
+         "domains": "trinityhealthofne.org"},
+        {"ccn": "073025", "name": "Mount Sinai Rehabilitation Hospital Inc", "city": "Hartford", "state": "CT", "beds": "1",
+         "domains": "trinityhealthofne.org"},
+    ])
+    doms = pd.DataFrame([{"domain": d, "found": True} for d in ("mercycares.com", "trinityhealthofne.org")])
+    ent = pd.DataFrame([
+        {"domain": d, "location_name": loc, "mrf_url": url, "source_page_url": ""}
+        for d in ("mercycares.com", "trinityhealthofne.org")
+        for loc, url in (("Saint Francis Hospital and Medical Center", "sf"), ("Mount Sinai Rehabilitation Hospital", "ms"))
+    ])
+    m = match(reg, doms, ent)
+    mercy = m[m["ccn"] == "220066"]
+    assert "matched-sole" not in set(mercy["match_status"])
+    assert set(m.loc[m["ccn"] == "070002", "mrf_url"]) == {"sf"}
+    assert set(m.loc[m["ccn"] == "073025", "mrf_url"]) == {"ms"}
 
 
 def test_hospital_score_city_bonus():
@@ -214,6 +260,12 @@ def test_head_mrf_reads_date_from_first_16_kb_only():
     s = Session()  # a slow server: reading stops at the time limit even before 16 KB
     assert len(discover.read_header(s, "https://h.org/a.csv", max_seconds=-1)) == 4096
 
+    s = Session()  # an unverifiable certificate: record why, instead of leaving every field blank
+    s.head = lambda *a, **k: (_ for _ in ()).throw(requests.exceptions.SSLError("certificate verify failed"))
+    rec = discover.head_mrf(s, "https://h.org/a.csv")
+    assert rec["mrf_access_issue"] == "TLS certificate error"
+    assert rec["mrf_http_status"] is None and rec["mrf_check_method"] == ""
+
 
 def _row(**kw):
     base = dict(ccn="1", match_status="matched", match_score="0.9", hpt_txt_domain="h.org", hpt_txt_source="live",
@@ -339,6 +391,18 @@ def test_ein_from_server_filename():
     assert ein.from_parts("https://p.com/Reports.aspx?id=1", "581588823_TheMosesHCone_standardcharges.csv") == ("58-1588823", "")
     assert ein.from_parts("https://p.com/d.aspx", "746000949%5fUTMB%5fstandardcharges%2ecsv") == ("74-6000949", "")
     assert ein.from_parts("https://p.com/d.aspx", "", "https://cdn.com/23-1689692_x_standardcharges.json") == ("23-1689692", "")
+
+
+def test_mrf_format_reads_query_string():
+    # API-style price-file links declare the format as a query parameter (issue #41)
+    base = "https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=x"
+    assert mrf_format(base + "&fileType=CSV") == "csv"
+    assert mrf_format(base + "&type=CDMWithoutLabel&FileType=json") == "json"
+    assert mrf_format("https://a.org/download.aspx?format=CSV") == "csv"
+    assert mrf_format(base + "&fileType=CSVKENTIFIELD") == ""  # not an exact format value
+    assert mrf_format(base + "&fileType=CSV__;!!abc") == ""  # email-security junk
+    assert mrf_format(base + "&fileType=") == ""
+    assert mrf_format(base + "&fileType=CSV", status=404) == "csv"  # like a path extension, not a server answer
 
 
 def test_mrf_format_ignores_error_page():
@@ -481,3 +545,271 @@ def test_no_rule_is_permanently_shadowed():
 def test_the_shadowed_rule_check_does_not_depend_on_the_working_folder(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     test_no_rule_is_permanently_shadowed()
+
+
+def test_mb_preserves_small_file_sizes():
+    from hpthub.site import _mb
+
+    assert _mb("8786") == "0.008786"
+    assert _mb("49200") == "0.049200"
+    assert _mb("125000") == "0.125000"
+    assert _mb("1000000") == "1.000000"
+    assert _mb("1") == "0.000001"
+
+
+def test_mb_handles_missing_and_invalid_sizes():
+    from hpthub.site import _mb
+
+    assert _mb("") == ""
+    assert _mb(None) == ""
+    assert _mb("invalid") == ""
+
+
+def test_price_totals_preserves_small_file_contributions():
+    import pandas as pd
+    from hpthub.site import _mb, price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "024001",
+            "mrf_url": "https://example.org/prices.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": _mb("22000"),
+        },
+        {
+            "ccn": "024002",
+            "mrf_url": "https://example.org/prices.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": _mb("22000"),
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["price_files"] == 1
+    assert totals["hospitals_with_files"] == 2
+    assert totals["sized_files"] == 1
+    assert totals["est_prices"] == 100
+
+
+def _cms_dir(tmp_path, rows):
+    (tmp_path / "hospital_general_information.csv").write_text(
+        "Facility ID,Facility Name,Address,City/Town,State,ZIP Code,Hospital Type,Hospital Ownership\n")
+    (tmp_path / "pos_hospitals.csv").write_text(
+        "PRVDR_NUM,FAC_NAME,ST_ADR,CITY_NAME,STATE_CD,ZIP_CD,PRVDR_CTGRY_SBTYP_CD,BED_CNT,GNRL_CNTL_TYPE_CD,PGM_TRMNTN_CD\n"
+        + "".join(f"{ccn},{name},1 MAIN ST,{city},{st},00000,01,20,{own},00\n" for ccn, name, city, st, own in rows))
+    return tmp_path
+
+
+def test_hospitals_run_by_an_indian_health_program_are_exempt(tmp_path):
+    """#18: 45 CFR 180.30(b)(2) deems compliant hospitals operated by an Indian Health Program, which includes
+    tribal health programs (25 U.S.C. 1603(12)). Hospitals with a source in indian_health_programs.csv are exempt,
+    whatever CMS lists as their ownership; a CMS "Tribal" hospital without a source is not."""
+    df = registry.build(_cms_dir(tmp_path, [
+        ("031320", "SAN CARLOS APACHE HEALTHCARE CORPORATION", "PERIDOT", "AZ", "10"),   # CMS: Tribal
+        ("340156", "CHEROKEE INDIAN HOSPITAL AUTHORITY", "CHEROKEE", "NC", "05"),        # CMS: Federal
+        ("370171", "W W HASTINGS INDIAN HOSPITAL", "TAHLEQUAH", "OK", "03"),             # CMS: non-profit
+        ("030113", "WHITERIVER PHS INDIAN HOSPITAL", "WHITERIVER", "AZ", "05"),          # IHS-run
+        ("999998", "EXAMPLE TRIBAL HOSPITAL", "NOWHERE", "OK", "10"),                    # Tribal, no source
+    ])).set_index("ccn")
+    for ccn in ("031320", "340156", "370171"):
+        assert df.loc[ccn, "hpt_exempt"], ccn
+        assert "Indian Health Program" in df.loc[ccn, "exempt_note"] and "180.30(b)(2)" in df.loc[ccn, "exempt_note"]
+    assert df.loc["030113", "hpt_exempt"] and "Indian Health Service" in df.loc["030113", "exempt_note"]
+    assert not df.loc["999998", "hpt_exempt"]
+
+
+def test_every_indian_health_program_hospital_cites_a_source():
+    with (registry.REG_DIR / "indian_health_programs.csv").open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert rows
+    assert len({r["ccn"] for r in rows}) == len(rows)
+    for r in rows:
+        assert re.fullmatch(r"\d{6}", r["ccn"]), r
+        assert r["operator"].strip(), r
+        assert r["source"].split() and all(u.startswith("https://") for u in r["source"].split()), r
+        assert r["evidence"].strip(), r
+
+
+def test_price_totals_excludes_broken_links():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "010001",
+            "mrf_url": "https://example.org/valid.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "22",
+            "mrf_http_status": "200.0",
+        },
+        {
+            "ccn": "010002",
+            "mrf_url": "https://example.org/missing.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "404.0",
+        },
+        {
+            "ccn": "010003",
+            "mrf_url": "https://example.org/deleted.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "410",
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["price_files"] == 3
+    assert totals["hospitals_with_files"] == 3
+    assert totals["broken_links"] == 2
+    assert totals["est_prices"] == 100000
+
+
+def test_price_totals_retains_forbidden_links():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "010001",
+            "mrf_url": "https://example.org/valid.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "22",
+            "mrf_http_status": "200",
+        },
+        {
+            "ccn": "010002",
+            "mrf_url": "https://example.org/blocked.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "403",
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["broken_links"] == 0
+    assert totals["price_files"] == 2
+    assert totals["est_prices"] == 200000
+
+
+def test_price_totals_retains_dead_host_links():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    rows = [
+        {
+            "ccn": "010001",
+            "mrf_url": "https://example.org/valid.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "22",
+            "mrf_http_status": "200",
+        }
+    ]
+
+    for i in range(5):
+        rows.append({
+            "ccn": f"02000{i}",
+            "mrf_url": f"https://blocked.org/file{i}.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "404",
+        })
+
+    totals = price_totals(pd.DataFrame(rows))
+
+    assert totals["broken_links"] == 0
+    assert totals["price_files"] == 6
+    assert totals["est_prices"] == 600000
+
+
+def test_price_totals_counts_broken_urls_once():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    row = {
+        "ccn": "010001",
+        "mrf_url": "https://example.org/missing.csv",
+        "mrf_format": "csv",
+        "mrf_size_mb": "",
+        "mrf_http_status": "404",
+    }
+
+    catalog = pd.DataFrame([
+        row,
+        dict(row, ccn="010002"),
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["price_files"] == 1
+    assert totals["hospitals_with_files"] == 2
+    assert totals["broken_links"] == 1
+    assert totals["est_prices"] == 0
+
+
+def test_price_totals_retains_api_style_links():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "010001",
+            "mrf_url": "https://example.org/valid.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "22",
+            "mrf_http_status": "200",
+        },
+        {
+            "ccn": "010002",
+            "mrf_url": "https://example.org/api/download?id=123",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "404",
+        },
+        {
+            "ccn": "010003",
+            "mrf_url": "https://example.org/api/download?id=456",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "410",
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["broken_links"] == 0
+    assert totals["price_files"] == 3
+    assert totals["hospitals_with_files"] == 3
+    assert totals["est_prices"] == 300000
+
+
+def test_price_totals_ignores_missing_urls():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "010001",
+            "mrf_url": float("nan"),
+            "mrf_format": "",
+            "mrf_size_mb": "",
+            "mrf_http_status": "",
+        },
+        {
+            "ccn": "010002",
+            "mrf_url": "",
+            "mrf_format": "",
+            "mrf_size_mb": "",
+            "mrf_http_status": "",
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["price_files"] == 0
+    assert totals["hospitals_with_files"] == 0
+    assert totals["broken_links"] == 0
+    assert totals["est_prices"] == 0

@@ -48,3 +48,7 @@ ccn,location_name,note
 330141,NYU Langone Hospital - Suffolk,reviewed 2026-11-10 (first-1000 run)
 500088,"Public Hospital District No. 1 of King County, Washington dba Valley Medical Center",reviewed 2026-11-10 (first-1000 run)
 272001,Big Sky Rehabilitation Hospital,"Advanced Care Hospital of Montana Inc, Billings (NPI 1639991540 in the price-file name, per NPPES) now named Big Sky Rehabilitation Hospital; reviewed 2026-11-15"
+040036,Baptist Health Medical Center-North Little Rock,"#19: its own file is 710236856_bhmc-nlr; the Little Rock entry (bhmc-lr) belongs to 040114; reviewed 2026-12-12"
+040062,Mercy Hospital Fort Smith,"#19: file 710240352_mercy-hospital-fort-smith; reviewed 2026-12-12"
+040062,Mercy Orthopedic Hospital Fort Smith,"#19: same EIN 710240352 as Mercy Hospital Fort Smith (no CCN of its own); the rehab entry (EIN 301200418) belongs to 043037; reviewed 2026-12-12"
+453056,"Christus Trinity Mother Frances Rehabilitation Hospital, a partner of Encompass Health","#19: its own file, EIN 251675784; the Tyler entries (EIN 750818167) belong to 450102; reviewed 2026-12-12"

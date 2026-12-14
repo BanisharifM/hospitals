@@ -16,6 +16,9 @@ from pathlib import Path
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from hpthub.guard import check_not_smaller  # noqa: E402
+
 OUT = ROOT / "data" / "cms" / "care_compare_ccns.csv"
 META = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items"
 UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
@@ -46,6 +49,7 @@ def main() -> None:
         ccns = sorted({x[col].strip().zfill(6) for x in rd if x[col].strip()})
         print(f"{profile}: {len(ccns)} CCNs from {title} ({ds['identifier']}, column {col!r})")
         rows += [(c, profile) for c in ccns]
+    check_not_smaller(OUT, len(rows))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="") as f:
         w = csv.writer(f)

@@ -8,7 +8,7 @@ const EXPLANATIONS = {
   pass: "A live cms-hpt.txt at the hospital's website lists this hospital.",
   amber: "We could not confirm either way: the website refused automated access, is not known yet, or the match is uncertain.",
   fail: "The website has no cms-hpt.txt, its file does not list this hospital, or the price file link returns an error.",
-  exempt: "Federal hospitals are exempt from the rule. Some state psychiatric hospitals may be.",
+  exempt: "Federal hospitals and hospitals run by an Indian Health Program (IHS or a tribe) are exempt from the rule.",
 };
 const FILES_SHOWN = 3;
 const CONFIDENCE_COLORS = { high: "var(--ok)", medium: "var(--warn)", low: "var(--bad)" };
@@ -64,7 +64,7 @@ export function drawerHtml(h, ctx) {
   <div class="dr-body">
     <section class="dr-sec"><h3>Compliance check</h3>
       <div class="status-box ${STATUS[h.status].cls}"><span class="dot ${STATUS[h.status].cls}"></span><div><strong>${STATUS[h.status].label}</strong>
-        <p>${EXPLANATIONS[h.status]}${h.reason ? `<br><strong>Reason:</strong> ${esc(h.reason)}` : ""}${h.accessIssue ? `<br><strong>Access:</strong> ${esc(h.accessIssue)}` : ""}${sourceNote(h)}</p></div></div>
+        <p>${EXPLANATIONS[h.status]}${h.reason ? `<br><strong>Reason:</strong> ${esc(h.reason)}` : ""}${h.accessIssue ? `<br><strong>Access:</strong> ${esc(h.accessIssue)}` : ""}${h.mayBeExempt ? `<br><strong>Possibly exempt:</strong> a state psychiatric hospital is exempt only if it is a forensic hospital that treats solely people in penal custody (45 CFR 180.30(b)(3)). Public data does not say which are, so its result is shown here but left out of the compliance share until its status is known.` : ""}${sourceNote(h)}</p></div></div>
       <p class="muted small-print">An automated check of one requirement (45 CFR 180.50(d)(6)). It is not a legal determination and does not read the price data. <a href="about.html#compliance">How the check works</a></p>
     </section>
     <section class="dr-sec"><h3>Price files</h3>${filesSection(h)}</section>

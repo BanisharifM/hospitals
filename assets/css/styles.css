@@ -126,7 +126,7 @@ button{font:inherit;color:inherit}
 
 /* Status */
 .dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
-.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.exempt{background:var(--exempt)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.exempt{background:var(--exempt)}.dot.maybe{background:var(--exempt-soft);box-shadow:inset 0 0 0 1px var(--exempt)}
 .badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px 0 7px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid transparent}
 .badge svg{width:13px;height:13px;flex:none}
 .badge.ok{background:var(--ok-soft);color:var(--ok)}

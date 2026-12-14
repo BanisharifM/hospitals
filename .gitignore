@@ -8,3 +8,5 @@ _site/
 data/cms/pos_raw.csv
 data/normalized/
 data/registry/.targets.csv
+# folder listings for GitHub Pages: scripts/build_pages.sh writes them into the published copy only
+data/**/index.html
