@@ -88,7 +88,7 @@ def test_the_iso_date_of_a_last_updated_on(raw, iso):
     assert site.iso_date(raw) == iso
 
 
-def catalog_with_dates(tmp_path, monkeypatch, raw):
+def crawl_with_dates(tmp_path, monkeypatch, raw):
     disc = tmp_path / "data" / "discovery"
     disc.mkdir(parents=True)
     pd.DataFrame([{"ccn": f"{i:06d}", "hpt_txt_domain": "a.org", "match_status": "matched", "mrf_url": f"https://a.org/{i}.csv",
@@ -97,21 +97,21 @@ def catalog_with_dates(tmp_path, monkeypatch, raw):
     reg = pd.DataFrame({"ccn": [f"{i:06d}" for i in range(1, n + 1)], "name": ["H"] * n, "state": ["IL"] * n, "beds": ["1"] * n})
     monkeypatch.setattr(site, "ROOT", tmp_path)
     monkeypatch.setattr(site.registry, "load", lambda *a, **k: reg.copy())
-    return site.catalog()
 
 
 def test_catalog_md_shows_the_iso_date_in_its_own_column(tmp_path, monkeypatch):
-    catalog_with_dates(tmp_path, monkeypatch, ["2026-07-01", "5/23/2026", "06-30-26"])
+    crawl_with_dates(tmp_path, monkeypatch, ["2026-07-01", "5/23/2026", "06-30-26"])
     site.build()
-    rows = [[c.strip() for c in line.strip("|").split("|")] for line in (tmp_path / "CATALOG.md").read_text().splitlines()
-            if line.startswith("|") and not line.startswith("|---")]
-    header, body = rows[0], rows[1:]
+    lines = [line for line in (tmp_path / "CATALOG.md").read_text().splitlines() if line.startswith("|")]
+    header, separator, *body = [[c.strip() for c in line.strip("|").split("|")] for line in lines]
+    assert len(separator) == len(header)
     assert "Last updated on" in header
     assert [r[header.index("Last updated on")] for r in body] == ["2026-07-01", "2026-05-23", ""]
 
 
 def test_the_catalog_keeps_the_raw_last_updated_on_and_adds_its_iso_date(tmp_path, monkeypatch):
     raw = ["2026-07-01", "5/23/2026", "06-30-26", "dba Rice Medical Center", ""]
-    cat = catalog_with_dates(tmp_path, monkeypatch, raw)
+    crawl_with_dates(tmp_path, monkeypatch, raw)
+    cat = site.catalog()
     assert list(cat["mrf_last_updated_on"]) == raw
     assert list(cat["mrf_last_updated_on_iso"]) == ["2026-07-01", "2026-05-23", "", "", ""]
