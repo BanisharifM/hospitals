@@ -7,7 +7,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pandas as pd
 import pytest
 
+from urllib.parse import urlsplit
+
 from hpthub import cli, discover
+
+
+def failure(url, kind="SSLError", host=None):
+    """The mrf_error of a link that failed on `host` (default: the link's own host), as requests words it."""
+    host = host or urlsplit(url).hostname
+    return f"{kind}: HTTPSConnectionPool(host='{host}', port=443): Max retries exceeded with url: /x"
 
 
 def rec(url, error="", status=200):
@@ -19,6 +27,17 @@ def test_links_are_grouped_by_website_longest_queue_first():
     groups = discover.by_host(urls)
     assert groups == [["https://b.org/1", "https://b.org/2", "https://B.org/3"], ["https://a.org/1"], ["https://c.org/1"]]
     assert sorted(u for g in groups for u in g) == sorted(urls)
+
+
+def test_links_are_grouped_by_origin_not_by_host_name():
+    urls = ["http://a.org/1", "https://a.org/1", "https://a.org:8443/1", "https://a.org/2", "https://a.org:443/3", "http://a.org:80/2"]
+    groups = discover.by_host(urls)
+    assert sorted(groups) == sorted([["https://a.org/1", "https://a.org/2", "https://a.org:443/3"], ["http://a.org/1", "http://a.org:80/2"], ["https://a.org:8443/1"]])
+
+
+def test_a_link_with_an_invalid_port_is_still_checked():
+    urls = ["https://a.org:abc/1", "https://a.org/1"]
+    assert sorted(u for g in discover.by_host(urls) for u in g) == sorted(urls)
 
 
 def run(monkeypatch, outcomes, urls, workers=4):
@@ -36,8 +55,7 @@ def run(monkeypatch, outcomes, urls, workers=4):
 def test_a_website_that_fails_to_connect_is_asked_three_times_not_for_every_link(monkeypatch):
     bad = [f"https://bad.org/{i}" for i in range(10)]
     good = [f"https://good.org/{i}" for i in range(4)]
-    err = "SSLError: certificate verify failed"
-    df, calls = run(monkeypatch, {u: err for u in bad}, good + bad)
+    df, calls = run(monkeypatch, {u: failure(u) for u in bad}, good + bad)
     assert [c for c in calls if "bad.org" in c] == bad[:discover.MAX_HOST_FAILURES]
     assert len([c for c in calls if "good.org" in c]) == 4
     skipped = df[df["mrf_url"].isin(bad[discover.MAX_HOST_FAILURES:])]
@@ -48,7 +66,7 @@ def test_a_website_that_fails_to_connect_is_asked_three_times_not_for_every_link
 
 def test_failures_that_are_not_in_a_row_do_not_stop_the_website(monkeypatch):
     urls = [f"https://flaky.org/{i}" for i in range(9)]
-    outcomes = {u: "ConnectionError: reset" for i, u in enumerate(urls) if i % 3 != 2}  # F F ok F F ok F F ok
+    outcomes = {u: failure(u, "ConnectionError") for i, u in enumerate(urls) if i % 3 != 2}  # F F ok F F ok F F ok
     _, calls = run(monkeypatch, outcomes, urls)
     assert calls == urls
 
@@ -62,27 +80,44 @@ def test_only_failures_to_connect_or_answer_count_toward_stopping(monkeypatch, e
 
 def test_a_website_that_keeps_timing_out_is_asked_three_times(monkeypatch):
     urls = [f"https://hung.org/{i}" for i in range(9)]
-    _, calls = run(monkeypatch, {u: "ReadTimeout: HTTPSConnectionPool read timed out" for u in urls}, urls)
+    _, calls = run(monkeypatch, {u: failure(u, "ReadTimeout") for u in urls}, urls)
     assert calls == urls[:discover.MAX_HOST_FAILURES]
 
 
 def test_a_website_that_keeps_rate_limiting_is_asked_three_times(monkeypatch):
     urls = [f"https://busy.org/{i}" for i in range(9)]
-    _, calls = run(monkeypatch, {u: "RetryError: too many 429 error responses" for u in urls}, urls)
+    _, calls = run(monkeypatch, {u: failure(u, "RetryError") for u in urls}, urls)
     assert calls == urls[:discover.MAX_HOST_FAILURES]
 
 
-def test_a_website_that_redirects_in_a_loop_is_asked_three_times(monkeypatch):
-    urls = [f"https://loop.org/{i}" for i in range(9)]
+def test_an_error_that_does_not_name_a_host_does_not_count(monkeypatch):
+    urls = [f"https://loop.org/{i}" for i in range(9)]  # "Exceeded 10 redirects" does not say which website kept redirecting
     _, calls = run(monkeypatch, {u: "TooManyRedirects: Exceeded 10 redirects." for u in urls}, urls)
-    assert calls == urls[:discover.MAX_HOST_FAILURES]
+    assert calls == urls
 
 
 def test_a_connection_error_followed_by_a_good_answer_starts_the_count_again(monkeypatch):
     urls = [f"https://w.org/{i}" for i in range(7)]
-    outcomes = {urls[0]: "SSLError: x", urls[1]: "SSLError: x", urls[3]: "SSLError: x", urls[4]: "SSLError: x"}
+    outcomes = {urls[i]: failure(urls[i]) for i in (0, 1, 3, 4)}
     _, calls = run(monkeypatch, outcomes, urls)
     assert calls == urls  # two failures, a success, two failures, then successes: never three in a row
+
+
+def test_failing_http_links_do_not_stop_the_working_https_links_of_the_same_host(monkeypatch):
+    http_links = [f"http://rca.org/old/{i}" for i in range(3)]
+    https_links = [f"https://rca.org/new/{i}" for i in range(5)]
+    outcomes = {u: failure(u, "ConnectTimeout").replace("HTTPSConnectionPool", "HTTPConnectionPool").replace("port=443", "port=80") for u in http_links}
+    df, calls = run(monkeypatch, outcomes, http_links + https_links)
+    assert sorted(calls) == sorted(http_links + https_links)
+    assert not df["mrf_error"].str.startswith("not tried").any()
+
+
+def test_links_that_fail_on_another_host_after_a_redirect_do_not_stop_the_wrapper_host(monkeypatch):
+    wrapper = [f"https://wrapper.org/url?a={i}" for i in range(6)]
+    outcomes = {u: failure(u, host="target.org") for u in wrapper[:4]}  # the first four redirect to target.org and fail there
+    df, calls = run(monkeypatch, outcomes, wrapper)
+    assert calls == wrapper
+    assert not df["mrf_error"].str.startswith("not tried").any()
 
 
 class Counting(BaseHTTPRequestHandler):
