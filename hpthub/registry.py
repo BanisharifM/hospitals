@@ -236,7 +236,7 @@ def load_cms(cms_dir: Path = CMS_DIR) -> pd.DataFrame:
 REGISTRY_COLUMNS = [
     "ccn", "name", "pos_name", "address", "city", "state", "zip", "facility_type", "ownership", "beds",
     "hpt_exempt", "exempt_note", "system", "domains", "domain_source",
-    "web_claude", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton", "web_osm", "osm_id", "web_inferred", "web_llm", "source",
+    "web_claude", "web_manual", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton", "web_osm", "osm_id", "web_inferred", "web_llm", "source",
 ]
 
 LEAD_SOURCE_NAMES = {
@@ -348,12 +348,13 @@ def build(cms_dir: Path = CMS_DIR, min_beds: int = 0, acute_only: bool = False) 
         rule = next((doms for rx, doms, _ in rules if rx.search(key)), "")
         leads_by = {src: " ".join(d) for src, d in lead_rows.get(ccn, [])}
         ov = overrides.get(ccn, "")
-        llm = osrc.get(ccn) == "llm"
-        return [ov if not llm else "", rule, leads_by.get("wikidata", ""), wd.get(ccn, ""),
+        source = osrc.get(ccn, "claude")
+        return [ov if source not in ("llm", "manual") else "", ov if source == "manual" else "",
+                rule, leads_by.get("wikidata", ""), wd.get(ccn, ""),
                 leads_by.get("tpafs", ""), leads_by.get("sutton", ""), leads_by.get("osm", ""), osm.get(ccn, ""),
-                leads_by.get("inferred", ""), ov if llm else ""]
+                leads_by.get("inferred", ""), ov if source == "llm" else ""]
 
-    cols = ["web_claude", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton",
+    cols = ["web_claude", "web_manual", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton",
             "web_osm", "osm_id", "web_inferred", "web_llm"]
     df[cols] = df.apply(per_source, axis=1, result_type="expand")
     df["beds"] = df["beds"].astype("Int64")
@@ -424,7 +425,7 @@ def load_indian_health_programs() -> dict[str, str]:
 
 
 def load_override_sources() -> dict[str, str]:
-    """ccn -> who found the override website: "claude" (default) or "llm"."""
+    """ccn -> who found the override website: "claude" (default), "llm", or "manual"."""
     p = REG_DIR / "domains.csv"
     if not p.exists():
         return {}

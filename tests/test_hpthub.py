@@ -275,6 +275,28 @@ def _row(**kw):
     return base
 
 
+def test_manual_source_counts_same_as_claude():
+    from hpthub.site import confidence
+    manual = confidence(_row(web_wikidata="", web_manual="h.org"))
+    claude = confidence(_row(web_wikidata="", web_claude="h.org"))
+    assert manual == claude
+
+
+def test_manual_override_rows_land_in_web_manual_not_web_claude():
+    """Every source=manual override in domains.csv (#56) must come back through
+    registry.build() in web_manual, not web_claude: per_source() in registry.py
+    has to route it there instead of into web_claude's default bucket."""
+    osrc = registry.load_override_sources()
+    manual_ccns = {ccn for ccn, src in osrc.items() if src == "manual"}
+    assert manual_ccns
+    built = registry.build()
+    rows = built[built["ccn"].isin(manual_ccns)]
+    assert len(rows) == len(manual_ccns)
+    for _, row in rows.iterrows():
+        assert row["web_manual"], row["ccn"]
+        assert not row["web_claude"], row["ccn"]
+
+
 def test_confidence_levels():
     from hpthub.site import confidence
     v, lvl = confidence(_row())

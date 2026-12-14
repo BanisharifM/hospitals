@@ -32,7 +32,7 @@ export const STATUS = {
 export const WEB_SOURCES = [
   ["web_system_rule", "Health-system rule"], ["web_wikidata", "Wikidata"], ["web_tpafs", "TPAFS/DoltHub"],
   ["web_sutton", "nathansutton"], ["web_osm", "OpenStreetMap"], ["web_inferred", "Inferred"],
-  ["web_llm", "LLM"], ["web_claude", "Claude"],
+  ["web_llm", "LLM"], ["web_claude", "Claude"], ["web_manual", "Manual"],
 ];
 
 const ADDRESS_LIKE = /^\d+\s+\S.*\b(rd|road|st|street|ave|avenue|hwy|highway|dr|drive|blvd|ln|lane|way|pkwy|parkway)\.?\b/i;
