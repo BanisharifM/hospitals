@@ -119,6 +119,59 @@ python -m hpthub site                  # write data/catalog.csv, CATALOG.md, dat
 The **discover** GitHub Action runs this weekly and on demand
 (Actions → discover → Run workflow, with a `limit`).
 
+### Download hospital price files
+
+The downloader retrieves machine-readable files (MRFs) for
+selected hospitals using their CMS Certification Numbers (CCNs).
+It reads matched URLs from `data/discovery/hospital_mrfs.csv`.
+
+Preview the selected files without downloading them:
+
+```bash
+python -m hpthub download --ccn 042012 220119 --dry-run
+```
+
+Download files for one or more hospitals:
+
+```bash
+python -m hpthub download --ccn 042012 220119
+```
+
+Preserve leading zeros when entering CCNs.
+
+#### Storage and verification
+
+Files are saved to `~/hospital-downloads/`, outside the repository.
+Each download attempt is recorded in `manifest.csv`, including
+the CCN, source URL, local path, file size, SHA-256 checksum,
+HTTP status, elapsed time and any errors.
+
+Running the same command again verifies previously downloaded
+files against their recorded SHA-256 checksums and skips intact
+copies. Local verification does not detect remote changes at
+an unchanged URL.
+
+#### Interrupted downloads
+
+The downloader supports resuming partial transfers when the
+server advertises byte-range support and provides a strong ETag.
+It validates the returned byte range before appending data.
+
+Gzip-encoded HTTP responses are decoded during download and
+restart from the beginning if interrupted. ZIP archives are
+preserved without extraction.
+
+#### Resource usage
+
+Downloads run sequentially using the project's existing HTTP
+session and retry policy. Files are streamed to disk in 1 MiB
+chunks to limit memory usage.
+
+Individual hospital files can reach tens of gigabytes. Ensure
+sufficient disk space before downloading large collections.
+Actual downloads are restricted to local execution and are
+disabled in GitHub Actions.
+
 ## Contributing
 
 To fix a missing or wrong hospital website, add a row `ccn,domains` to

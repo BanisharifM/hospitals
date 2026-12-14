@@ -1,0 +1,239 @@
+import gzip
+import zipfile
+import csv
+from io import BytesIO
+from unittest.mock import patch
+
+import pytest
+import requests
+
+from urllib3.response import HTTPResponse
+from hpthub import cli, download
+
+@pytest.fixture
+def mock_http(tmp_path, monkeypatch):
+    monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
+    monkeypatch.setattr(download, "MANIFEST", tmp_path / "manifest.csv")
+
+    with patch.object(requests.Session, "send") as send:
+        yield send
+
+def response(status, body, headers):
+    result = requests.Response()
+    result.status_code = status
+    result.raw = BytesIO(body)
+    result.headers.update(headers)
+
+    return result
+
+def test_lookup_matched_urls(tmp_path, monkeypatch):
+    catalog = tmp_path / "mrf.csv"
+
+    catalog.write_text(
+        "ccn,match_status,mrf_url,mrf_format\n"
+        "042012,matched,https://example.org/export,csv\n"
+        "042012,matched,https://example.org/export,csv\n"
+        "042012,matched-manual,https://example.org/b.zip,zip\n"
+        "042012,low-confidence,https://example.org/c.csv,csv\n",
+        encoding="utf-8"
+    )
+
+    monkeypatch.setattr(download, "MRF_FILE", catalog)
+
+    assert download.get_mrf_urls("042012") == {
+        "https://example.org/export": "csv",
+        "https://example.org/b.zip": "zip",
+    }
+
+    assert download.get_mrf_urls("999999") == {}
+
+def test_skip_detects_same_size_corruption(tmp_path, monkeypatch):
+    monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
+    monkeypatch.setattr(download, "MANIFEST", tmp_path / "manifest.csv")
+
+    path = tmp_path / "prices.csv"
+    path.write_bytes(b"abc")
+
+    url = "https://example.org/prices.csv"
+
+    assert not download.is_downloaded(url, path)
+
+    download.write_manifest({
+        "mrf_url": url,
+        "path": str(path),
+        "sha256": download.calculate_sha256(path),
+    })
+
+    assert download.is_downloaded(url, path)
+
+    path.write_bytes(b"xyz")
+
+    assert not download.is_downloaded(url, path)
+
+def test_404_is_logged(mock_http, tmp_path):
+    mock_http.return_value = response(404, b"", {})
+
+    with pytest.raises(requests.HTTPError):
+        download.download_mrf("042012", "https://example.org/a.csv", "a.csv")
+
+    assert not (tmp_path / "a.csv").exists()
+
+    with download.MANIFEST.open(encoding="utf-8", newline="") as file:
+        row = next(csv.DictReader(file))
+
+    assert row["http_status"] == "404"
+    assert row["error"]
+
+def test_resume_partial_file(mock_http):
+    url = "https://example.org/a.csv"
+
+    mock_http.side_effect = [
+        response(200, b"abc", {
+            "Content-Length": "6",
+            "Accept-Ranges": "bytes",
+            "ETag": '"v1"',
+        }),
+        response(206, b"def", {
+            "Content-Length": "3",
+            "Content-Range": "bytes 3-5/6",
+            "ETag": '"v1"',
+        }),
+    ]
+
+    with pytest.raises(ValueError, match="size mismatch"):
+        download.download_mrf("042012", url, "a.csv")
+
+    path = download.download_mrf("042012", url, "a.csv")
+
+    request = mock_http.call_args.args[0]
+
+    assert request.headers["Range"] == "bytes=3-"
+    assert request.headers["If-Range"] == '"v1"'
+    assert path.read_bytes() == b"abcdef"
+
+def test_gzip_preserves_zip(mock_http):
+    buffer = BytesIO()
+
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("prices.csv", b"price\n100\n")
+
+    original = buffer.getvalue()
+    body = gzip.compress(original)
+
+    mock_http.return_value = response(200, body, {
+        "Content-Encoding": "gzip",
+        "Content-Length": str(len(body)),
+    })
+
+    path = download.download_mrf(
+        "220119", "https://example.org/a.zip", "a.zip"
+    )
+
+    assert path.read_bytes() == original
+
+@pytest.mark.parametrize("etag, byte_range, message", [
+    ('"v2"', "bytes 3-5/6", "Remote file has changed"),
+    ('"v1"', "bytes 2-5/6", "Incorrect resume position"),
+])
+def test_reject_unsafe_resume(mock_http, tmp_path, etag, byte_range, message):
+    url = "http://example.org/a.csv"
+
+    mock_http.side_effect = [
+        response(200, b"abc", {
+            "Content-Length": "6",
+            "Accept-Ranges": "bytes",
+            "ETag": '"v1"',
+        }),
+        response(206, b"def", {
+            "Content-Range": byte_range,
+            "Etag": etag,
+        }),
+    ]
+
+    with pytest.raises(ValueError, match="size mismatch"):
+        download.download_mrf("042012", url, "a.csv")
+
+    with pytest.raises(ValueError, match=message):
+        download.download_mrf("042012", url, "a.csv")
+
+    assert not (tmp_path / "a.csv").exists()
+    assert next(tmp_path.glob("*.part")).read_bytes() == b"abc"
+    assert not list(tmp_path.glob("*.etag"))
+
+def test_416_restarts_on_next_run(mock_http):
+    url = "https://example.org/a.csv"
+
+    mock_http.side_effect = [
+        response(200, b"abc", {
+            "Content-Length": "6",
+            "Accept-Ranges": "bytes",
+            "ETag": '"v1"',
+        }),
+        response(416, b"", {}),
+        response(200, b"uvwxyz", {"Content-Length": "6"}),
+    ]
+
+    with pytest.raises(ValueError, match="size mismatch"):
+        download.download_mrf("042012", url, "a.csv")
+
+    with pytest.raises(requests.HTTPError) as error:
+        download.download_mrf("042012", url, "a.csv")
+
+    assert error.value.response.status_code == 416
+    assert mock_http.call_args.args[0].headers["Range"] == "bytes=3-"
+
+    path = download.download_mrf("042012", url, "a.csv")
+    headers = mock_http.call_args.args[0].headers
+
+    assert "Range" not in headers
+    assert "If-Range" not in headers
+    assert path.read_bytes() == b"uvwxyz"
+
+def test_retry_after_on_429():
+    with download.session() as client:
+        retry = client.get_adapter("https://example.org").max_retries
+
+        assert retry.total > 0
+        assert retry.is_retry("GET", 429, has_retry_after=True)
+
+        limited = HTTPResponse(
+            status=429,
+            headers={"Retry-After": "2"}
+        )
+
+        with patch("urllib3.util.retry.time.sleep") as sleep:
+            retry.sleep(limited)
+            sleep.assert_called_once_with(2)
+
+def test_cli_dry_run(mock_http, monkeypatch, capsys):
+    url = "https://example.org/a.csv"
+
+    monkeypatch.setattr(
+        download, "get_mrf_urls", lambda ccn: {url: "csv"}
+    )
+
+    cli.main(["download", "--ccn", "042012", "042012", "--dry-run"])
+
+    assert capsys.readouterr().out.strip() == f"042012: {url}"
+    mock_http.assert_not_called()
+    assert not download.MANIFEST.exists()
+
+def test_cli_blocks_downloads_in_ci(mock_http, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+
+    with pytest.raises(SystemExit, match="must be run locally"):
+        cli.main(["download", "--ccn", "042012"])
+
+    mock_http.assert_not_called()
+
+def test_reject_invalid_zip(mock_http, tmp_path):
+    mock_http.return_value = response(200, b"not a zip", {})
+
+    with pytest.raises(ValueError, match="Invalid ZIP"):
+        download.download_mrf(
+            "220119",
+            "https://example.org/a.zip",
+            "a.zip"
+        )
+
+    assert not (tmp_path / "a.zip").exists()
