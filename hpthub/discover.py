@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import codecs
 import csv
+import dataclasses
 import datetime as dt
 import io
 import re
@@ -265,7 +266,8 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False, h
             break
     url, f, issue = tried[-1]
     if issue:  # every host failed: report the most informative answer, and describe that same answer in the record
-        rank = lambda t: next((i for i, kind in enumerate(ANSWER_RANK) if t[2].startswith(kind)), len(ANSWER_RANK))
+        # a file that was fetched (no issue; only our parser can fail on it) beats every failed answer
+        rank = lambda t: -1 if not t[2] else next((i for i, kind in enumerate(ANSWER_RANK) if t[2].startswith(kind)), len(ANSWER_RANK))
         url, f, issue = min((earlier or []) + tried, key=rank)  # min keeps the earlier host on a tie (answers of the first pass come first)
     rec = {
         "domain": domain, "url": url, "final_url": f.final_url, "http_status": f.status,
@@ -280,7 +282,7 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False, h
             (archived_copy(sess, domain) if archive else None)
         if alt:
             rec.update(source=alt[0], url=alt[1])
-            f.body, f.status = alt[2], 200
+            f = dataclasses.replace(f, body=alt[2], status=200)  # a copy: the answer in ``tried`` is reused by the slow pass
         rec["bytes"] = len(f.body)
     entries = []
     if f.status == 200 and f.body:

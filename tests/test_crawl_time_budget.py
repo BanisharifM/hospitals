@@ -273,18 +273,18 @@ def test_timed_out_websites_get_one_longer_try_at_the_end_and_others_do_not(monk
 
 
 def test_the_slow_pass_uses_a_session_that_does_not_retry(monkeypatch):
-    made = []
-    real = http.session
-    monkeypatch.setattr(http, "session", lambda *a, **k: made.append((a, k)) or real(*a, **k))
+    used = []  # (is it the slow pass, how many retries the session that made the request has)
 
     def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
-        error = "ReadTimeout: slow" if timeout[1] < http.SLOW_READ_TIMEOUT else ""
-        return http.Fetched(url, url, None if error else 200, "", None, "", b"" if error else b"location-name: A\nmrf-url: https://a.org/a.csv\n",
+        slow = timeout[1] >= http.SLOW_READ_TIMEOUT
+        used.append((slow, sess.get_adapter(url).max_retries.total))
+        error = "" if slow else "ReadTimeout: slow"
+        return http.Fetched(url, url, 200 if slow else None, "", None, "", b"location-name: A\nmrf-url: https://a.org/a.csv\n" if slow else b"",
                             False, error=error)
 
     monkeypatch.setattr(http, "fetch_text", fake_fetch)
     discover.crawl(["slow.org"], workers=1)
-    assert made == [((), {"retries": 1}), ((), {"retries": 0})]
+    assert used == [(False, 1), (False, 1), (True, 0)]  # both hosts in the main pass, then the one that timed out first
 
 
 def test_the_page_that_comes_with_an_error_status_is_not_read(server, monkeypatch):
@@ -343,7 +343,23 @@ def test_a_file_read_from_the_second_host_is_not_recorded_as_timed_out(monkeypat
     res = discover.fetch_domain(object(), "a.org")
     assert res["domain"]["access_issue"] == "" and res["domain"]["found"] and res["domain"]["source"] == "live"
     assert len(res["entries"]) == 1
-    assert res["slow_hosts"] == ["a.org"]  # the host that timed out still gets its slow-pass try
+    assert res["slow_hosts"] == ["a.org"]  # the host that timed out still gets its slow-pass try, when the file was not read
+    assert not discover.timed_out(res)  # ... which it does not when the second host gave the file
+
+
+def test_a_website_whose_second_host_gave_the_file_is_not_asked_again_in_the_slow_pass(monkeypatch):
+    body = b"location-name: A\nmrf-url: https://a.org/a.csv\n"
+    slow_asked = []
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        slow_asked.append(timeout[1] >= http.SLOW_READ_TIMEOUT)
+        if "//www." in url:
+            return http.Fetched(url, url, 200, "text/plain", None, "", body, False)
+        return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    dom, ent = discover.crawl(["a.org"], workers=1)
+    assert slow_asked == [False, False] and len(ent) == 1 and dom.iloc[0]["access_issue"] == ""
 
 
 def test_the_second_host_gets_only_the_time_the_first_left(monkeypatch):
@@ -557,3 +573,57 @@ def test_a_redirect_the_client_cannot_parse_is_one_failed_website_not_a_crashed_
     url = server(mode)
     f = http.fetch_text(http.session(retries=1), url)
     assert f.status is None and f.error and discover.access_issue(f.status, f.error) == "connection failed"
+
+
+def unparsable(monkeypatch):
+    def boom(text):
+        raise ValueError("a file the parser cannot read")
+
+    monkeypatch.setattr(discover.hpttxt, "parse", boom)
+
+
+@pytest.mark.parametrize("slow_answer", [lambda url: http.Fetched(url, url, 404, "text/html", None, "", b"", False),
+                                         lambda url: http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")])
+def test_a_file_the_parser_fails_on_stays_unreadable_when_the_other_host_is_asked_again_in_the_slow_pass(monkeypatch, slow_answer):
+    unparsable(monkeypatch)
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        if "//www." in url:
+            return http.Fetched(url, url, 200, "text/plain", None, "", b"location-name: A\n", False)
+        if timeout[1] >= http.SLOW_READ_TIMEOUT:
+            return slow_answer(url)
+        return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    dom, _ = discover.crawl(["a.org"], workers=1)
+    r = dom.iloc[0]
+    assert r["access_issue"] == discover.UNREADABLE and r["parse_issues"].startswith(discover.PARSER_ERROR)
+    assert r["http_status"] == 200 and not r["found"]
+
+
+def test_the_answer_kept_for_the_slow_pass_is_not_changed_by_a_saved_copy(monkeypatch, tmp_path):
+    (tmp_path / "jackson.org.txt").write_bytes(b"location-name: A\nmrf-url: https://a.org/a.csv\n")
+    monkeypatch.setattr(discover, "SNAPSHOT_DIR", tmp_path)
+
+    def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
+        if "//www." not in url:
+            return http.Fetched(url, url, 403, "text/html", None, "", b"forbidden", False)
+        if timeout[1] >= http.SLOW_READ_TIMEOUT:
+            return http.Fetched(url, url, 404, "text/html", None, "", b"", False)
+        return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
+
+    monkeypatch.setattr(http, "fetch_text", fake_fetch)
+    first = discover.fetch_domain(object(), "jackson.org")
+    assert first["domain"]["source"] == "saved copy" and first["domain"]["http_status"] == 403
+    assert [(f.status, f.body) for _, f, _ in first["tried"]] == [(403, b"forbidden"), (None, b"")]  # the kept answers are as fetched
+    dom, ent = discover.crawl(["jackson.org"], workers=1)
+    r = dom.iloc[0]
+    assert (r["access_issue"], r["http_status"], r["source"]) == ("refused automated access (HTTP 403)", 403, "saved copy")
+    assert len(ent) == 1
+
+
+def test_a_retry_after_too_large_for_a_float_is_a_refusal_not_a_crash(monkeypatch):
+    monkeypatch.setattr(http.Retry, "get_retry_after", lambda self, response: 10 ** 400)  # urllib3 2.2.x parses any number of digits
+    response = type("R", (), {"status": 503, "headers": {}})()
+    with pytest.raises(http.MaxRetryError, match="too many 503 error responses"):
+        http.PoliteRetry(total=3).increment("GET", "http://x/", response=response)

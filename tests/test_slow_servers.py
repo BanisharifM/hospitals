@@ -72,6 +72,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._headers(200, len(BODY) * 20)
                 for _ in range(20):
                     self.wfile.write(BODY)
+            elif how == "ignores_range_then_stalls":  # 40 KB of the whole file, then silence
+                self._headers(200, len(BODY))
+                self.wfile.write(BODY[:40_000])
+                self.wfile.flush()
+                time.sleep(5)
             elif how == "redirect_loop":
                 self._headers(302, 0, [("Location", f"http://127.0.0.1:{self.server.server_port}/again")])
             else:  # range_ok
@@ -149,6 +154,14 @@ def test_a_server_that_ignores_range_is_read_for_16_kb_only(server):
     url = server("ignores_range")
     done, got = within(8, lambda: discover.read_header(reader(), url))
     assert done and got == BODY[:discover.HEADER_BYTES]
+
+
+def test_a_server_that_ignores_range_is_not_waited_on_for_the_rest_of_the_file(server):
+    url = server("ignores_range_then_stalls")
+    started = time.monotonic()
+    done, got = within(8, lambda: discover.read_header(reader(), url))
+    assert done and got == BODY[:discover.HEADER_BYTES]
+    assert time.monotonic() - started < 3  # the 16 KB are in; the stalled rest is not waited for
 
 
 def test_a_server_that_honours_range_gives_the_start_of_the_file(server):
