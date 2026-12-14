@@ -230,4 +230,4 @@ def test_read_header_counts_the_wait_for_the_headers_against_its_limit(server):
     started = time.monotonic()
     head = discover.read_header(http.session(retries=0), url, max_seconds=2.0)
     assert time.monotonic() - started < 3.0  # 1.5 s went on the headers, so the body gets 0.5 s, not 2 s
-    assert len(head) < 1000
+    assert 0 < len(head) <= 500  # about 5 trickles of 50 bytes fit in the 0.5 s left; with the whole 2 s it would be about 1000

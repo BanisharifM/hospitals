@@ -176,14 +176,14 @@ def test_a_tls_certificate_error_is_tried_once(attempts, tmp_path):
     assert len(attempts) == 1
 
 
-def test_a_server_that_answers_5xx_is_still_retried(server, attempts):
+def test_a_server_that_answers_5xx_is_still_retried(server):
     url = server("unavailable")
     with pytest.raises(requests.exceptions.RetryError):
         http.session(retries=2).get(url, timeout=5)
     assert Handler.hits == 3  # the first try and two retries
 
 
-def test_a_session_without_retries_never_retries(server, attempts):
+def test_a_session_without_retries_never_retries(server):
     url = server("unavailable")
     with pytest.raises(requests.exceptions.RetryError):
         http.session(retries=0).get(url, timeout=5)
@@ -306,7 +306,6 @@ def test_a_redirect_loop_is_followed_for_a_few_hops_only(server):
 
 
 def test_a_429_with_a_long_retry_after_is_still_reported_as_rate_limited(server):
-    Handler.mode = "limited"
     url = server("limited")
     f = http.fetch_head(http.session(retries=3), url)
     assert f.status is None and "429" in f.error
@@ -390,7 +389,6 @@ def test_a_refusal_on_www_is_not_hidden_by_a_timeout_on_the_bare_host(monkeypatc
 
 
 def test_time_spent_waiting_for_the_headers_counts_against_the_limit(server):
-    Handler.mode = "slow_headers"
     url = server("slow_headers")
     started = time.monotonic()
     f = http.fetch_head(http.session(retries=0), url, timeout=(2, 5), max_seconds=2.0)
@@ -521,10 +519,10 @@ def test_the_slow_pass_keeps_the_other_hosts_answer_when_it_still_fails(monkeypa
 
 
 def test_a_refused_connection_or_a_5xx_ranks_with_a_timeout_ahead_of_a_404(monkeypatch):
-    for error, status in [("ConnectionError: refused", None), ("RetryError: too many 503 error responses", None)]:
+    for error, expected in [("ConnectionError: refused", "connection failed"), ("RetryError: too many 503 error responses", "HTTP 503")]:
         monkeypatch.setattr(http, "fetch_text", lambda sess, url, e=error, **kw: answer(url, 404, b"x") if "//www." in url else answer(url, error=e))
         issue = discover.fetch_domain(object(), "a.org")["domain"]["access_issue"]
-        assert issue in ("connection failed", "HTTP 503"), issue  # not "no cms-hpt.txt": the other host may have the file
+        assert issue == expected, issue  # not "no cms-hpt.txt": the other host may have the file
 
 
 def test_a_retry_after_value_with_the_digits_429_does_not_make_a_503_a_rate_limit():

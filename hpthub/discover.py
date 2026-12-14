@@ -239,13 +239,21 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False, h
     """Fetch cms-hpt.txt from the domain root, trying both the bare and www. host.
 
     The main pass gives a website DOMAIN_SECONDS in all (the second host gets what the first left; a read can run one
-    read timeout past that, and a Retry-After of up to 30 s is waited once) and does not wait on a slow server: the websites that
-    timed out get one more try, with longer timeouts, in a pass of their own at the end (``slow``; see crawl).
+    read timeout past that) and does not wait on a slow server: the websites that timed out get one more try, with
+    longer timeouts, in a pass of their own at the end (see crawl). A session that retries also waits out a Retry-After
+    of up to http.MAX_RETRY_AFTER_SECONDS before each retry of a request.
+
+    ``slow`` selects that second pass (longer read timeout, SLOW_DOMAIN_SECONDS). ``hosts`` limits the hosts asked
+    (default: both). ``earlier`` is the ``tried`` list of the main pass without its timeouts: when every host fails
+    again, the most informative answer of both passes is recorded (a file that was fetched beats any failure).
 
     If the live file can't be read, fall back to a committed saved copy, then to
     the Internet Archive's latest copy. The reason the live fetch failed is kept
     in ``access_issue`` either way. A live file that was fetched but that our parser
-    failed on also gets a reason there, so it is not mistaken for a missing file."""
+    failed on also gets a reason there, so it is not mistaken for a missing file.
+
+    Returns ``domain`` (the record), ``entries``, ``slow_hosts`` (the hosts that timed out or were not asked for lack
+    of time: only these get the slow pass) and ``tried`` (``(url, Fetched, access_issue)`` for each host asked)."""
     hosts = hosts or _hosts(domain)
     slow_hosts = []  # the hosts that timed out: only these are tried again in the slow pass
     tried = []  # (url, what came back, why it failed or ""), one per host
@@ -301,7 +309,7 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False, h
 
 def timed_out(res: dict) -> bool:
     """True when some host timed out or was never asked because the time ran out: the website gets a slow-pass try."""
-    return bool(res["domain"]["access_issue"]) and bool(res.get("slow_hosts", [1]))
+    return bool(res["domain"]["access_issue"]) and bool(res["slow_hosts"])
 
 
 def crawl(domains: list[str], workers: int = 16) -> tuple[pd.DataFrame, pd.DataFrame]:
