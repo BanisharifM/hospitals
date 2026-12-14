@@ -5,7 +5,9 @@ import socket
 import ssl
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import BaseRequestHandler, ThreadingTCPServer
 
 import pytest
 import requests
@@ -78,11 +80,13 @@ class Handler(BaseHTTPRequestHandler):
                     time.sleep(0.1)
                 self.wfile.write(b"Connection: close\r\n\r\nok")
                 self.close_connection = True
-            elif type(self).mode in ("redirect_body", "retry_body", "complete_body") and type(self).hits == 1:
-                status = {"redirect_body": 302, "retry_body": 503, "complete_body": 200}[type(self).mode]
+            elif type(self).mode in ("redirect_body", "retry_body", "complete_body", "limited_body") and type(self).hits == 1:
+                status = {"redirect_body": 302, "retry_body": 503, "complete_body": 200, "limited_body": 429}[type(self).mode]
                 self.send_response(status)
                 if status == 302:
                     self.send_header("Location", "/next")
+                elif status == 429:
+                    self.send_header("Retry-After", "3600")
                 self.send_header("Connection", "close")
                 self.end_headers()
                 for _ in range(16):
@@ -691,7 +695,7 @@ def test_a_response_completing_within_the_budget_is_kept(server, mode):
     assert Handler.hits == (2 if mode in ("retry_body", "redirect_body") else 1)
 
 
-def test_a_stream_is_not_read_after_its_deadline(server):
+def test_a_stream_cannot_start_a_transport_read_after_its_deadline(server):
     url = server("complete_body")
     with http.session(retries=0) as sess:
         with http.get_within(sess, url, started=time.monotonic(), max_seconds=0.5) as response:
@@ -725,3 +729,97 @@ def test_the_time_limit_holds_over_tls_too(tmp_path, monkeypatch):
                 assert f.status is None and discover.access_issue(f.status, f.error) == "timed out", f.error
         finally:
             srv.shutdown()
+
+
+def test_a_slow_refusal_body_keeps_its_status_without_extending_the_drain(server):
+    with http.session(retries=1) as sess:
+        started = time.monotonic()
+        f = http.fetch_head(sess, server("limited_body"), max_seconds=0.5)
+        elapsed = time.monotonic() - started
+    assert elapsed < 0.8, elapsed
+    assert Handler.hits == 1
+    assert discover.access_issue(f.status, f.error) == "rate-limited automated access (HTTP 429)", f.error
+    assert "too many 429 error responses" in f.error
+
+
+def test_an_open_stream_exposes_the_socket_descriptor(server):
+    url = server("ok")
+    with requests.Session() as plain, http.session(retries=0) as crawl:
+        for sess in (plain, crawl):
+            with http.get_within(sess, url, started=time.monotonic(), max_seconds=2) as r:
+                assert r.raw.fileno() == r.raw.connection.sock.fileno() >= 0
+                _ = r.content
+
+
+@contextmanager
+def silent_tls_peer(retry_context=None):
+    connections = []
+    release = threading.Event()
+
+    class Peer(BaseRequestHandler):
+        def handle(self):
+            connections.append(time.monotonic())
+            if retry_context is not None and len(connections) == 1:
+                with retry_context.wrap_socket(self.request, server_side=True) as sock, sock.makefile("rb") as request:
+                    for line in request:
+                        if line == b"\r\n":
+                            break
+                    sock.sendall(b"HTTP/1.1 503 Busy\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+            else:
+                release.wait(3)  # bound the test even if the client sets no handshake timeout
+
+    with ThreadingTCPServer(("127.0.0.1", 0), Peer) as srv:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            yield f"https://127.0.0.1:{srv.server_address[1]}/", connections
+        finally:
+            release.set()
+            srv.shutdown()
+
+
+def test_a_retry_connection_gets_only_the_time_left_after_the_wait(tmp_path):
+    with silent_tls_peer(self_signed_context(tmp_path)) as (url, connections), http.session(retries=1) as sess:
+        started = time.monotonic()
+        with pytest.warns(http.urllib3.exceptions.InsecureRequestWarning):
+            f = http.fetch_head(sess, url, timeout=(5, 5), max_seconds=1.5, verify=False)
+        elapsed = time.monotonic() - started
+    assert len(connections) == 2 and connections[1] - connections[0] >= 1
+    assert discover.access_issue(f.status, f.error) == "timed out", f.error
+    assert elapsed < 1.8, elapsed
+
+
+def test_an_omitted_timeout_bounds_a_silent_handshake():
+    with silent_tls_peer() as (url, connections), requests.Session() as sess:
+        started = time.monotonic()
+        with pytest.raises(requests.exceptions.ReadTimeout):
+            http.get_within(sess, url, started=started, max_seconds=0.5)
+        elapsed = time.monotonic() - started
+    assert len(connections) == 1
+    assert elapsed < 0.8, elapsed
+
+
+@pytest.mark.parametrize("timeout, expected", [((None, 0.25), (1, 0.25)), ((2, None), (1, 1))])
+def test_an_unbounded_timeout_component_uses_the_remaining_time(monkeypatch, timeout, expected):
+    clock = Clock()
+    clock.now = 2
+    monkeypatch.setattr(http.time, "monotonic", clock)
+    with requests.Session() as sess:
+        def get(url, **kwargs):
+            assert kwargs["timeout"] == expected
+            return requests.Response()
+
+        monkeypatch.setattr(sess, "get", get)
+        http.get_within(sess, "http://localhost/", started=0, max_seconds=3, timeout=timeout)
+
+
+def test_expiry_keeps_body_bytes_buffered_with_the_headers(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(http.time, "monotonic", clock)
+    client, peer = socket.socketpair()
+    with client, peer, http.session(retries=0) as sess:
+        peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        monkeypatch.setattr(http.urllib3.connection.HTTPConnection, "_new_conn", lambda self: client)
+        with http.get_within(sess, "http://localhost/", started=0, max_seconds=0.5) as response:
+            clock.now = 0.55
+            monkeypatch.setattr(http._DeadlineReader, "readinto", lambda *a: pytest.fail("unexpected transport read"))
+            assert response.content == b"ok"

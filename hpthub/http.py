@@ -125,6 +125,9 @@ class _DeadlineReader(io.RawIOBase):
     def readable(self):
         return True
 
+    def fileno(self):
+        return self.raw.fileno()
+
     def readinto(self, buffer):
         left = self.deadline - time.monotonic()
         if left <= 0:
@@ -150,6 +153,10 @@ class _DeadlineResponse(HTTPResponse):
             self.fp = io.BufferedReader(_DeadlineReader(self.fp.detach(), sock, deadline))
 
 
+def _cap_timeout(timeout: float | None, left: float) -> float:
+    return left if timeout is None else min(timeout, left)
+
+
 def _configure_pools(manager):
     # Keep the original connection type, including TLS and proxy transports. Never change the shared pool map.
     pools = manager.pool_classes_by_scheme.copy()
@@ -158,6 +165,15 @@ def _configure_pools(manager):
             class DeadlinePool(pool):
                 class ConnectionCls(pool.ConnectionCls):
                     response_class = _DeadlineResponse
+
+                    def connect(self):
+                        deadline = _deadline.get()
+                        if deadline is not None:
+                            left = deadline - time.monotonic()
+                            if left <= 0:
+                                raise requests.exceptions.ReadTimeout("timed out before connecting")
+                            self.timeout = _cap_timeout(self.timeout, left)
+                        return super().connect()
 
             pools[scheme] = DeadlinePool
     manager.pool_classes_by_scheme = pools
@@ -206,8 +222,11 @@ def get_within(sess: requests.Session, url: str, *, started: float, max_seconds:
     """sess.get(stream=True) that follows redirects itself, so that the time left counts at every hop.
 
     requests gives each hop its own timeout, so a chain of slow redirects could take several times ``max_seconds``.
-    Each hop and each underlying response read on a crawl session share the same deadline.
-    The caller closes the response. Raises ReadTimeout when the time is up and TooManyRedirects past ``max_redirects``."""
+    Enforcing the same deadline on transport reads, including headers, requires the crawl session returned by ``session()``.
+    The transport deadline does not discard body bytes already buffered with the headers.
+    DNS resolution is outside the socket timeout and can outlast the deadline.
+    The caller closes the response. Raises ReadTimeout when the time is up unless a refusal is already known,
+    and TooManyRedirects past ``max_redirects``."""
     deadline = started + max_seconds
     token = _deadline.set(deadline)
     try:
@@ -215,17 +234,19 @@ def get_within(sess: requests.Session, url: str, *, started: float, max_seconds:
             left = deadline - time.monotonic()
             if left <= 0:
                 raise requests.exceptions.ReadTimeout(f"no answer after {max_seconds:.0f} s")
-            t = kwargs.get("timeout")  # each hop (and its one retry) waits at most the time that is left
+            t = kwargs.get("timeout")
             if isinstance(t, tuple):
-                kwargs["timeout"] = (min(t[0], left), min(t[1], left))
-            elif t is not None:
-                kwargs["timeout"] = min(t, left)
+                kwargs["timeout"] = (_cap_timeout(t[0], left), _cap_timeout(t[1], left))
+            else:
+                kwargs["timeout"] = _cap_timeout(t, left)
             r = sess.get(url, stream=True, allow_redirects=False, **kwargs)
             if not r.is_redirect:
                 return r
             r.close()
             url = urljoin(url, r.headers["Location"])
         raise requests.exceptions.TooManyRedirects(f"more than {max_redirects} redirects")
+    except requests.exceptions.RetryError:
+        raise  # the server refused before its response body took the remaining time
     except requests.RequestException as e:
         if time.monotonic() >= deadline:
             raise requests.exceptions.ReadTimeout(f"request timed out after {max_seconds:.0f} s") from e
