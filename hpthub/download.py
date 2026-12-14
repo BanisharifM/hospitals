@@ -1,0 +1,292 @@
+import re
+import time
+import hashlib
+import csv
+from pathlib import Path
+from .http import session
+
+import gzip
+import zipfile
+import zlib
+from urllib3.exceptions import HTTPError
+
+ROOT = Path(__file__).resolve().parent.parent
+MRF_FILE = ROOT / "data" / "discovery" / "hospital_mrfs.csv"
+DOWNLOAD_DIR = Path.home() / "hospital-downloads"
+CHUNK_SIZE = 1024 * 1024
+MANIFEST = DOWNLOAD_DIR / "manifest.csv"
+
+FIELDS = [
+    "ccn",
+    "mrf_url",
+    "path",
+    "bytes",
+    "sha256",
+    "http_status",
+    "seconds",
+    "error",
+]
+
+def get_mrf_urls(ccn):
+    urls = {}
+
+    with MRF_FILE.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+
+        for row in reader:
+            if row["ccn"] != ccn:
+                continue
+
+            if not row["match_status"].startswith("matched"):
+                continue
+
+            url = row["mrf_url"].strip()
+
+            if url and url not in urls:
+                urls[url] = row["mrf_format"].strip().lower()
+
+    return urls
+
+def calculate_sha256(path):
+    sha256 = hashlib.sha256()
+
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(CHUNK_SIZE), b""):
+            sha256.update(chunk)
+
+    return sha256.hexdigest()
+
+def write_manifest(record):
+    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+    new_file = not MANIFEST.exists() or MANIFEST.stat().st_size == 0
+
+    with MANIFEST.open("a", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=FIELDS)
+
+        if new_file:
+            writer.writeheader()
+
+        writer.writerow(record)
+
+def is_downloaded(url, destination):
+    if not destination.exists() or not MANIFEST.exists():
+        return False
+
+    saved_hash = None
+
+    with MANIFEST.open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+
+        for row in reader:
+            if (
+                row["mrf_url"] == url
+                and row["path"] == str(destination)
+                and row["sha256"]
+                and not row["error"]
+            ):
+                saved_hash = row["sha256"]
+
+    if not saved_hash:
+        return False
+
+    return calculate_sha256(destination) == saved_hash
+
+def get_resume_headers(temporary, etag_file):
+    headers = {"Accept-Encoding": "identity"}
+
+    if temporary.exists() and etag_file.exists():
+        size = temporary.stat().st_size
+        etag = etag_file.read_text().strip()
+
+        if size > 0 and re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]+"', etag):
+            headers["Range"] = f"bytes={size}-"
+            headers["If-Range"] = etag
+
+    return headers
+
+def validate_partial_response(response, offset, expected_etag):
+    content_range = response.headers.get("Content-Range","")
+    etag = response.headers.get("Etag","")
+
+    match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
+
+    if not match:
+        raise ValueError("Invalid Content_Range header")
+
+    start, end, total = map(int, match.groups())
+
+    if start != offset:
+        raise ValueError("Incorrect resume position")
+
+    if end != total -1 or start > end:
+        raise ValueError("Unexpected byte range")
+
+    if etag != expected_etag:
+        raise ValueError("Remote file has changed or cannot be verified")
+
+    content_length = response.headers.get("Content-Length")
+
+    if content_length is not None:
+        if int(content_length) != total - offset:
+            raise ValueError("Partial download size mismatch")
+
+    return total
+
+def save_gzip(response, temporary, destination, record):
+    raw = response.raw
+    raw.decode_content = False
+
+    try:
+        with gzip.GzipFile(fileobj=raw, mode="rb") as source:
+            with temporary.open("wb") as file:
+                for chunk in iter(lambda: source.read(CHUNK_SIZE), b""):
+                    file.write(chunk)
+                    record["bytes"] = file.tell()
+
+    except (EOFError, zlib.error, HTTPError) as error:
+        raise ValueError("Incomplete or invalid gzip transfer") from error
+
+    length = response.headers.get("Content-Length")
+
+    if length is not None and raw.tell() != int(length):
+        raise ValueError("Compressed transfer size mismatch")
+
+    if not temporary.stat().st_size:
+        raise ValueError("Empty gzip payload")
+
+    if destination.suffix == ".zip" and not zipfile.is_zipfile(temporary):
+        raise ValueError("Expected a ZIP inside the gzip response")
+
+    temporary.replace(destination)
+
+    return destination
+
+
+def download_file(url, filename, record):
+    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+    destination = DOWNLOAD_DIR / filename
+    url_hash = hashlib.sha256(url.encode()).hexdigest()
+
+    temporary = DOWNLOAD_DIR / f"{url_hash}.part"
+    etag_file = DOWNLOAD_DIR / f"{url_hash}.etag"
+
+    headers = get_resume_headers(temporary, etag_file)
+
+    with session() as client:
+        with client.get(url, stream=True, timeout=60, headers=headers) as response:
+            status = response.status_code
+            record["http_status"] = status
+
+            if status == 416:
+                etag_file.unlink(missing_ok=True)
+
+            response.raise_for_status()
+
+            h = response.headers
+
+            if "html" in h.get("Content-Type", "").lower():
+                raise ValueError("Received HTML instead of an MRF")
+
+            encoding = h.get("Content-Encoding", "identity").lower().strip()
+
+            if encoding != "identity":
+                etag_file.unlink(missing_ok=True)
+
+                if encoding == "gzip" and status == 200:
+                    return save_gzip(
+                        response, temporary, destination, record
+                    )
+
+                raise ValueError(
+                    f"Unsupported encoding {encoding} for HTTP {status}"
+                )
+
+            if status == 206 and "Range" in headers:
+                try:
+                    expected_size = validate_partial_response(
+                        response, temporary.stat().st_size, headers["If-Range"]
+                    )
+                except ValueError:
+                    etag_file.unlink(missing_ok=True)
+                    raise
+
+                mode = "ab"
+
+            elif status == 200:
+                expected_size = h.get("Content-Length")
+                etag_file.unlink(missing_ok=True)
+                mode = "wb"
+
+            else:
+                raise ValueError(f"Unexpected HTTP status {status}")
+
+            with temporary.open(mode) as file:
+                if mode == "wb" and h.get("Accept-Ranges","").lower() == "bytes":
+                    etag = h.get("ETag", "")
+
+                    if re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]+"', etag):
+                        etag_file.write_text(etag)
+
+                for chunk in response.iter_content(chunk_size=CHUNK_SIZE):
+                    file.write(chunk)
+                    record["bytes"] = file.tell()
+
+    actual_size = temporary.stat().st_size
+
+    if actual_size == 0:
+        raise ValueError("Downloaded file is empty")
+
+    if expected_size is not None and actual_size != int(expected_size):
+        raise ValueError("Downloaded file size mismatch")
+
+    if destination.suffix == ".zip" and not zipfile.is_zipfile(temporary):
+        etag_file.unlink(missing_ok=True)
+        raise ValueError("Invalid ZIP archive")
+
+    temporary.replace(destination)
+    etag_file.unlink(missing_ok=True)
+
+    return destination
+
+def download_mrf(ccn, url, filename):
+    destination = DOWNLOAD_DIR / filename
+
+    if is_downloaded(url, destination):
+        print(f"Skipping verified file: {filename}")
+        return destination
+
+    start = time.perf_counter()
+
+    record = {
+        "ccn": ccn,
+        "mrf_url": url,
+        "path": str(DOWNLOAD_DIR / filename),
+        "bytes": 0,
+        "sha256": "",
+        "http_status": "",
+        "seconds": 0,
+        "error": "",
+    }
+
+    try:
+
+        path = download_file(url, filename, record)
+
+        record["bytes"] = path.stat().st_size
+        record["sha256"] = calculate_sha256(path)
+
+        return path
+
+    except Exception as error:
+        record["error"] = str(error)
+
+        if getattr(error, "response", None) is not None:
+            record["http_status"] = error.response.status_code
+
+        raise
+
+    finally:
+        record["seconds"] = round(time.perf_counter() - start, 3)
+        write_manifest(record)

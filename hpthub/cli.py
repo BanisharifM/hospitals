@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
 import sys
 from pathlib import Path
 
 import pandas as pd
+import requests
 
 from . import discover, registry
 
@@ -51,6 +54,45 @@ def cmd_site(a):
     p = site.build()
     print(f"site data -> {p}")
 
+def cmd_download(a):
+    from .download import get_mrf_urls, download_mrf
+
+    if os.getenv("GITHUB_ACTIONS") and not a.dry_run:
+        sys.exit("MRF downloads must be run locally.")
+
+    failed = False
+
+    for ccn in dict.fromkeys(a.ccn):
+        urls = get_mrf_urls(ccn)
+
+        if not urls:
+            print(f"{ccn}: No matching MRF found")
+            failed = True
+            continue
+
+        for url, fmt in urls.items():
+            if a.dry_run:
+                print(f"{ccn}: {url}")
+                continue
+
+            file_id = hashlib.sha256(url.encode()).hexdigest()[:16]
+            extension = discover.mrf_format(url)
+
+            if not extension:
+                extension = fmt if fmt in {"csv", "json", "zip", "xlsx", "xls"} else "bin"
+
+            filename = f"{ccn}_{file_id}.{extension}"
+
+            try:
+                path = download_mrf(ccn, url, filename)
+                print(f"{ccn}: {path}")
+
+            except (requests.RequestException, OSError, ValueError) as error:
+                print(f"{ccn}: {error}")
+                failed = True
+
+    if failed:
+        sys.exit(1)
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="hpthub", description=__doc__)
@@ -59,6 +101,25 @@ def main(argv=None):
     s = sub.add_parser("cms-download", help="download CMS Hospital General Information + POS")
     s.add_argument("--out", default=str(registry.CMS_DIR))
     s.set_defaults(fn=cmd_cms_download)
+    s = sub.add_parser(
+        "download",
+        help="Download hospital machine-readable files"
+    )
+
+    s.add_argument(
+        "--ccn",
+        nargs="+",
+        required=True,
+        help="One or more hospital CCNs"
+    )
+
+    s.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview downloads without retrieving files"
+    )
+
+    s.set_defaults(fn=cmd_download)
 
     s = sub.add_parser("registry", help="build data/registry/hospitals.csv from CMS files")
     s.add_argument("--cms-dir", default=str(registry.CMS_DIR))

@@ -18,13 +18,18 @@ import csv
 import io
 import json
 import re
+import sys
 import time
 from pathlib import Path
 
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from hpthub.guard import check_not_smaller  # noqa: E402
+
 OUT = ROOT / "data" / "registry" / "hospital_owners.csv"
+NPI_OUT = ROOT / "data" / "registry" / "ccn_npi.csv"
 CATALOG = "https://data.cms.gov/data.json"
 UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
                     "+https://github.com/Moqri-Lab/hospitals)"}
@@ -101,13 +106,13 @@ def main() -> None:
         ccn, npi = col(r, "CCN", "PROVIDER CCN"), col(r, "NPI")
         if ccn and re.fullmatch(r"[12]\d{9}", npi):
             npis[(ccn.zfill(6), npi)] = col(r, "ORGANIZATION NAME")
-    npi_out = ROOT / "data" / "registry" / "ccn_npi.csv"
-    with npi_out.open("w", newline="") as f:
+    check_not_smaller(NPI_OUT, len(npis))
+    with NPI_OUT.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["ccn", "npi", "enrolled_name"])
         for (c, n), name in sorted(npis.items()):
             w.writerow([c, n, name])
-    print(f"{len(npis)} CCN-NPI pairs for {len({c for c, _ in npis})} CCNs -> {npi_out}")
+    print(f"{len(npis)} CCN-NPI pairs for {len({c for c, _ in npis})} CCNs -> {NPI_OUT}")
     ccn_of: dict[str, set[str]] = {}
     for r in enr:
         ccn = col(r, "CCN", "PROVIDER CCN")
@@ -130,6 +135,7 @@ def main() -> None:
         o["sec_name"] = next((name for name, pat in PUBLIC if re.search(pat, o["owner"].upper())), "")
     print(f"{len({o['ccn'] for o in out if o['sec_name']})} CCNs with a publicly traded owner: "
           f"{sorted({o['sec_name'] for o in out if o['sec_name']})}")
+    check_not_smaller(OUT, len(out))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     cols = ["ccn", "owner", "role", "pct", "for_profit", "sec_name"]
     with OUT.open("w", newline="") as f:

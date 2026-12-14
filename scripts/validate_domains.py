@@ -4,6 +4,9 @@ from pathlib import Path
 from collections import Counter
 
 ROOT = Path(__file__).resolve().parents[1]
+# A CMS Certification Number is 6 characters: two digits (the state) then four digits or capitals. Federal
+# hospitals end in a letter, for example 01014F.
+CCN_PATTERN = re.compile(r"[0-9]{2}[0-9A-Z]{4}")
 
 
 def read_csv(path):
@@ -16,7 +19,8 @@ def validate_domains(domains, hospitals):
     warnings = []
 
     valid_ccns = {row["ccn"] for row in hospitals}
-    counts = Counter(row["ccn"] for row in domains)
+    # The registry pads a short CCN with zeros (registry.load_overrides), so 50438 and 050438 are the same row.
+    counts = Counter(row["ccn"].strip().upper().zfill(6) for row in domains)
 
     for ccn, count in counts.items():
         if count > 1:
@@ -25,7 +29,7 @@ def validate_domains(domains, hospitals):
     for row in domains:
         ccn = row["ccn"]
 
-        if not re.fullmatch(r"[0-9]{6}", ccn):
+        if not CCN_PATTERN.fullmatch(ccn):
             errors.append(f"Invalid CCN: {ccn}")
 
         if not row["domains"].strip():

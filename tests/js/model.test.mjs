@@ -27,7 +27,9 @@ test("status comes from the check and the exemption fields", () => {
   assert.equal(status({ txt_check: "blocked" }), "amber");
   assert.equal(status({ txt_check: "unknown" }), "amber");
   assert.equal(status({ txt_check: "pass", hpt_exempt: "True" }), "exempt");
-  assert.equal(status({ txt_check: "", exempt_note: "possibly exempt: state psychiatric hospital" }), "exempt");
+  // #18: a possibly exempt state psychiatric hospital keeps its own result
+  assert.equal(status({ txt_check: "fail", exempt_note: "possibly exempt: state psychiatric hospital" }), "fail");
+  assert.equal(status({ txt_check: "pass", exempt_note: "possibly exempt: state psychiatric hospital" }), "pass");
   assert.equal(status({ txt_check: "pass", exempt_note: "not exempt" }), "pass");
 });
 
@@ -150,4 +152,17 @@ test("the CSV keeps the CMS spelling of the hospital name", () => {
   const rows = exportRows(build([row({ name: "PEACEHEALTH ST JOHN MEDICAL CTR", mrf_url: "https://a.org/1" })]));
   assert.equal(rows[1][rows[0].indexOf("cms_name")], "PEACEHEALTH ST JOHN MEDICAL CTR");
   assert.equal(rows[1][rows[0].indexOf("name")], "Peacehealth St John Medical CTR");
+});
+
+test("#18: possibly exempt hospitals keep their result but are counted on their own, outside the share", () => {
+  const hs = build([
+    row({ ccn: "1", state: "CA", txt_check: "pass" }),
+    row({ ccn: "2", state: "CA", txt_check: "fail", exempt_note: "possibly exempt: state psychiatric hospital" }),
+    row({ ccn: "3", state: "CA", hpt_exempt: "True", exempt_note: "exempt: federal (VA)" }),
+  ]);
+  assert.deepEqual(hs.map((h) => h.mayBeExempt), [false, true, false]);
+  const { nation } = summarize(hs);
+  assert.equal(hs[1].status, "fail");
+  assert.deepEqual([nation.total, nation.covered, nation.exempt, nation.mayBeExempt, nation.pass, nation.fail], [3, 1, 1, 1, 1, 0]);
+  assert.equal(nation.pct, 1);
 });

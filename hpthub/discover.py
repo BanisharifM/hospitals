@@ -12,6 +12,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -111,6 +112,7 @@ def access_issue(status, error: str, body: bytes = b"") -> str:
     return "connection failed" if e else ""
 
 
+@lru_cache(maxsize=None)  # a pure function of three strings; match() asks for the same pair many times
 def hospital_score(name: str, city: str, loc: str) -> float:
     """name_score plus a bonus when the location name mentions the hospital's city
     (e.g. "Corewell Health Dearborn" for "Beaumont Hospital - Dearborn")."""
@@ -199,6 +201,29 @@ def archived_copy(sess, domain: str):
     return None
 
 
+PARSER_ERROR = "fatal: parser error"
+# what access_issue says when the file was fetched and our own parser failed on it
+UNREADABLE = "cms-hpt.txt could not be read (error in our parser)"
+
+
+def parse_safely(text: str) -> hpttxt.HptFile:
+    """hpttxt.parse(), with an error inside the parser recorded as a fatal issue of this one file.
+
+    fetch_domain() runs in crawl()'s worker threads and crawl() reads every result without a try,
+    so an exception from the parser would stop the whole run. It now costs one website instead.
+
+    Only the error's type is recorded. Its message can quote the file, the file can hold staff
+    names and emails, and parse_issues is published in data/discovery/domains.csv."""
+    try:
+        return hpttxt.parse(text)
+    except Exception as e:  # noqa: BLE001
+        return hpttxt.HptFile([], [f"{PARSER_ERROR} ({type(e).__name__})"])
+
+
+def parser_failed(parsed: hpttxt.HptFile) -> bool:
+    return any(i.startswith(PARSER_ERROR) for i in parsed.issues)
+
+
 DOMAIN_SECONDS = 60  # a website gets about this long in the main pass for both hosts together (plus one read timeout)
 MIN_HOST_SECONDS = 10  # the second host is not started with less than this left
 # which failed answer a website is recorded with when both hosts failed. A timeout stays ahead of a 404, a web page or a TLS
@@ -218,7 +243,8 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False, h
 
     If the live file can't be read, fall back to a committed saved copy, then to
     the Internet Archive's latest copy. The reason the live fetch failed is kept
-    in ``access_issue`` either way."""
+    in ``access_issue`` either way. A live file that was fetched but that our parser
+    failed on also gets a reason there, so it is not mistaken for a missing file."""
     hosts = hosts or _hosts(domain)
     slow_hosts = []  # the hosts that timed out: only these are tried again in the slow pass
     tried = []  # (url, what came back, why it failed or ""), one per host
@@ -258,12 +284,16 @@ def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False, h
         rec["bytes"] = len(f.body)
     entries = []
     if f.status == 200 and f.body:
-        parsed = hpttxt.parse(http.decode_text(f.body))
+        parsed = parse_safely(http.decode_text(f.body))
         rec["parse_issues"] = "; ".join(parsed.issues)
         rec["n_entries"] = len(parsed.entries)
         rec["found"] = parsed.ok
         if parsed.ok:
             entries = [dict(domain=domain, **e.as_dict()) for e in parsed.entries]
+        elif parser_failed(parsed) and not rec["access_issue"]:
+            # The file is there and the failure is ours. Without a reason, match() would call
+            # this "no-hpt-txt" and the hospital would be reported as having no cms-hpt.txt.
+            rec["access_issue"] = UNREADABLE
     return {"domain": rec, "entries": entries, "slow_hosts": slow_hosts, "tried": tried}
 
 
@@ -307,10 +337,10 @@ def load_location_overrides() -> dict[str, list[str]]:
     return out
 
 
-ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "contact_name", "contact_email",
-                "issues"]
+ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "has_contact", "issues"]
 
 
+@lru_cache(maxsize=None)
 def loc_cover(name: str, city: str, loc: str, common: frozenset = frozenset()) -> int:
     """How many distinctive words of a cms-hpt.txt location name appear in a hospital's
     name or city (``common``: words such as a system brand shared by many entries)."""
@@ -363,12 +393,47 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                                    for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
         return best_owner[key]
 
+    raw_owner: dict[tuple[str, str, str], float] = {}
+
+    def rival_raw(d: str, loc: str, ccn: str, rs: float) -> float:
+        """Best name_score (no city bonus) among rivals whose hospital_score equals ``rs``."""
+        key = (d, loc, ccn)
+        if key not in raw_owner:
+            raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
+                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
+        return raw_owner[key]
+
     def owns(sc: float, d: str, loc: str, h) -> bool:
         """This hospital keeps the entry unless a rival on the domain scores higher
         and names at least as many of the entry's distinctive words (so
-        "Saint Thomas Rutherford" stays with the Rutherford hospital)."""
+        "Saint Thomas Rutherford" stays with the Rutherford hospital).
+
+        On a tie, the name without the city bonus decides: two hospitals in the same
+        city both get the bonus and can both reach 1.0, so "Houston Methodist West
+        Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
         rs, rc = owner_score(d, loc, h["ccn"])
-        return sc >= rs or loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset())) > rc
+        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
+        if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
+            return False
+        return sc >= rs or cover > rc
+
+    # Entries that a registry hospital owns on one of its domains. The same file is
+    # sometimes served on another domain where a different hospital is the only one
+    # listed, and the sole-hospital fallback below must not hand it to that one (#19).
+    # An entry counts as owned when a hospital would keep it: at or above the threshold
+    # and within 0.12 of that hospital's best entry on the domain, as below.
+    claimed: dict[tuple[str, str], set[str]] = {}
+    for d, g in by_domain.items():
+        locs = list(zip(g["location_name"], g["mrf_url"]))
+        for c, n, ci in rivals.get(d, []):
+            scores = [hospital_score(n, ci, loc) for loc, _ in locs]
+            top = max(scores, default=0.0)
+            for (loc, url), sc in zip(locs, scores):
+                if sc >= threshold and sc >= top - 0.12:
+                    claimed.setdefault((str(loc).strip().lower(), str(url)), set()).add(c)
+
+    def owned_elsewhere(e, ccn: str) -> bool:
+        return bool(claimed.get((str(e["location_name"]).strip().lower(), str(e["mrf_url"])), set()) - {ccn})
 
     overrides = load_location_overrides()
     out = []
@@ -419,7 +484,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
             # If this CCN is the only registry hospital using the domain, every
             # entry on it that no other hospital claims belongs to it (e.g. a
             # system filing under one CCN, or a renamed hospital).
-            sole = [t for t in scored if len(rivals.get(t[1], [])) <= 1]
+            sole = [t for t in scored if len(rivals.get(t[1], [])) <= 1 and not owned_elsewhere(t[2], h["ccn"])]
             if sole:
                 good, status = sole, "matched-sole"
         if not good and h.get("city"):
@@ -527,7 +592,7 @@ def head_mrf(sess, url: str, read_sess=None) -> dict:
     read_sess, a session without retries); no prices are kept, and the file is never downloaded in full."""
     rec = {"mrf_url": url, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
            "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
-           "mrf_error": "", "mrf_check_method": ""}
+           "mrf_error": "", "mrf_check_method": "", "mrf_access_issue": ""}
     try:
         r = sess.head(url, allow_redirects=True, timeout=30)
         rec["mrf_check_method"] = "HEAD"
@@ -557,6 +622,7 @@ def head_mrf(sess, url: str, read_sess=None) -> dict:
             rec["mrf_bytes"] = None
     except Exception as e:  # noqa: BLE001
         rec["mrf_error"] = f"{type(e).__name__}: {str(e)[:150]}"
+        rec["mrf_access_issue"] = access_issue(rec["mrf_http_status"], rec["mrf_error"])
         return rec
     fmt = mrf_format(url, rec["mrf_content_type"], rec["mrf_filename"], rec["mrf_final_url"])
     if rec["mrf_http_status"] is not None and rec["mrf_http_status"] < 400 and fmt not in NO_HEADER_FORMATS:
@@ -580,6 +646,18 @@ def _is_error(status) -> bool:
     return not 200 <= code < 300
 
 
+def _query_format(u: str) -> str:
+    """The format a link declares in its query string (?fileType=CSV, ?format=json), matched
+    exactly and case-insensitively. Values like CSVKENTIFIELD or CSV__;!!... are not formats."""
+    from urllib.parse import parse_qsl, urlparse
+    for key, value in parse_qsl(urlparse(u).query, keep_blank_values=True):
+        if key.lower() in ("filetype", "format"):
+            for ext, fmt in _FORMATS:
+                if value.strip().lower() == ext:
+                    return fmt
+    return ""
+
+
 def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: str = "",
                status=None) -> str:
     """Best guess of the price file's format: the file name the server gives
@@ -592,6 +670,10 @@ def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: 
         for ext, fmt in _FORMATS:
             if path.endswith("." + ext) or path.endswith(f".{ext}.gz"):
                 return fmt
+    for u in (url, final_url):  # API-style links declare the format: ...Reports.aspx?fileType=CSV
+        fmt = _query_format(u) if u else ""
+        if fmt:
+            return fmt
     if _is_error(status):
         return ""
     ct = (content_type or "").lower()
@@ -603,7 +685,8 @@ def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: 
 
 
 HEAD_COLS = ("mrf_http_status", "mrf_content_type", "mrf_bytes", "mrf_last_modified",
-             "mrf_last_updated_on", "mrf_final_url", "mrf_filename", "mrf_error", "mrf_check_method")
+             "mrf_last_updated_on", "mrf_final_url", "mrf_filename", "mrf_error", "mrf_check_method",
+             "mrf_access_issue")
 
 
 def _formats(m: pd.DataFrame) -> pd.DataFrame:
@@ -698,7 +781,7 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
     for d, alt in res.items():
         if not alt:
             continue
-        parsed = hpttxt.parse(http.decode_text(alt[2]))
+        parsed = parse_safely(http.decode_text(alt[2]))
         i = dom_df.index[dom_df["domain"] == d][0]
         dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
             alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]
@@ -725,7 +808,7 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
     dom_df, ent_df = archive_pass(reg, dom_df, ent_df, workers=workers)
     if ent_df.empty:
         ent_df = pd.DataFrame(columns=["domain", "location_name", "source_page_url", "mrf_url",
-                                       "contact_name", "contact_email", "issues"])
+                                       "has_contact", "issues"])
     m = match(reg, dom_df, ent_df, universe=registry.load())
     if head:
         m = add_head(m)

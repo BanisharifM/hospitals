@@ -236,7 +236,7 @@ def load_cms(cms_dir: Path = CMS_DIR) -> pd.DataFrame:
 REGISTRY_COLUMNS = [
     "ccn", "name", "pos_name", "address", "city", "state", "zip", "facility_type", "ownership", "beds",
     "hpt_exempt", "exempt_note", "system", "domains", "domain_source",
-    "web_claude", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton", "web_osm", "osm_id", "web_inferred", "web_llm", "source",
+    "web_claude", "web_manual", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton", "web_osm", "osm_id", "web_inferred", "web_llm", "source",
 ]
 
 LEAD_SOURCE_NAMES = {
@@ -288,21 +288,28 @@ def build(cms_dir: Path = CMS_DIR, min_beds: int = 0, acute_only: bool = False) 
             df[col] = ""
     df["beds"] = pd.to_numeric(df["beds"], errors="coerce")
     ft = df["facility_type"].str.lower()
-    # Federal (VA / DoD) hospitals are deemed compliant under 45 CFR 180.30(b).
-    # 45 CFR 180.30(b): federally owned or operated hospitals (VA, DoD, Indian Health
-    # Service) are deemed compliant; so are state forensic hospitals that treat only
-    # people in the custody of penal authorities. Tribally operated hospitals and other
-    # state-run hospitals are not exempt.
+    # 45 CFR 180.30(b) deems three groups compliant: (1) federally owned or operated
+    # hospitals (VA, DoD, Indian Health Service); (2) hospitals operated by an Indian
+    # Health Program as defined in 25 U.S.C. 1603(12), which includes tribal health
+    # programs; (3) state forensic hospitals that treat only people in the custody of
+    # penal authorities. Other state-run hospitals are not exempt.
     own = df["ownership"].str.lower()
     nm = df["name"].str.lower()
     ihs = own.str.contains("federal") & nm.str.contains(
         r"\bindian\b|\bphs\b|p h s|\bihs\b|service unit|navajo|crownpoint|chinle|kayenta|zuni|huhu kam|alaska native",
-        regex=True) & ~nm.str.contains(r"authority|alaska native|huhu kam", regex=True)  # tribally run
+        regex=True)
     df["hpt_exempt"] = ft.str.contains("veterans|defense", regex=True) | ihs
     df["exempt_note"] = ""
     df.loc[ft.str.contains("veterans"), "exempt_note"] = "exempt: federal (VA), 45 CFR 180.30(b)"
     df.loc[ft.str.contains("defense"), "exempt_note"] = "exempt: federal (DoD), 45 CFR 180.30(b)"
     df.loc[ihs, "exempt_note"] = "exempt: federal (Indian Health Service), 45 CFR 180.30(b)"
+    # Hospitals run by a tribe, a tribal organization or IHS, each with a source in
+    # indian_health_programs.csv. CMS ownership "Tribal" alone does not show who runs it.
+    ihp = load_indian_health_programs()
+    in_ihp = df["ccn"].isin(ihp)
+    df.loc[in_ihp, "hpt_exempt"] = True
+    df.loc[in_ihp, "exempt_note"] = df.loc[in_ihp, "ccn"].map(
+        lambda c: f"exempt: operated by an Indian Health Program ({ihp[c]}), 45 CFR 180.30(b)(2)")
     state_psych = own.str.contains("state") & ft.str.contains("psych")
     df.loc[state_psych, "exempt_note"] = ("possibly exempt: state psychiatric hospital; exempt only if it is a "
                                           "forensic hospital treating solely people in penal custody, 45 CFR 180.30(b)")
@@ -341,12 +348,13 @@ def build(cms_dir: Path = CMS_DIR, min_beds: int = 0, acute_only: bool = False) 
         rule = next((doms for rx, doms, _ in rules if rx.search(key)), "")
         leads_by = {src: " ".join(d) for src, d in lead_rows.get(ccn, [])}
         ov = overrides.get(ccn, "")
-        llm = osrc.get(ccn) == "llm"
-        return [ov if not llm else "", rule, leads_by.get("wikidata", ""), wd.get(ccn, ""),
+        source = osrc.get(ccn, "claude")
+        return [ov if source not in ("llm", "manual") else "", ov if source == "manual" else "",
+                rule, leads_by.get("wikidata", ""), wd.get(ccn, ""),
                 leads_by.get("tpafs", ""), leads_by.get("sutton", ""), leads_by.get("osm", ""), osm.get(ccn, ""),
-                leads_by.get("inferred", ""), ov if llm else ""]
+                leads_by.get("inferred", ""), ov if source == "llm" else ""]
 
-    cols = ["web_claude", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton",
+    cols = ["web_claude", "web_manual", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton",
             "web_osm", "osm_id", "web_inferred", "web_llm"]
     df[cols] = df.apply(per_source, axis=1, result_type="expand")
     df["beds"] = df["beds"].astype("Int64")
@@ -406,8 +414,18 @@ def load_overrides() -> dict[str, str]:
     return {k: v for k, v in out.items() if v}
 
 
+def load_indian_health_programs() -> dict[str, str]:
+    """ccn -> operator, for hospitals run by an Indian Health Program (IHS, a tribe or a tribal
+    organization), from data/registry/indian_health_programs.csv. Each row cites a source."""
+    p = REG_DIR / "indian_health_programs.csv"
+    if not p.exists():
+        return {}
+    with p.open(newline="") as f:
+        return {r["ccn"].zfill(6): r["operator"].strip() for r in csv.DictReader(f) if r.get("operator")}
+
+
 def load_override_sources() -> dict[str, str]:
-    """ccn -> who found the override website: "claude" (default) or "llm"."""
+    """ccn -> who found the override website: "claude" (default), "llm", or "manual"."""
     p = REG_DIR / "domains.csv"
     if not p.exists():
         return {}

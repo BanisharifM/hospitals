@@ -23,3 +23,21 @@ def test_the_home_page_has_a_description_and_open_graph_tags():
     head = html.split("</head>")[0]
     for tag in ('name="description"', 'property="og:title"', 'property="og:description"', 'property="og:url"'):
         assert tag in head, tag
+
+
+def test_folder_listing_pages_are_built_for_pages_and_not_committed():
+    # scripts/dir_index.py writes data/**/index.html for GitHub Pages. The Pages build makes them in its own
+    # copy, so committing them only adds a changing file to every bot commit.
+    assert "dir_index.py" in (ROOT / "scripts" / "build_pages.sh").read_text()
+    assert "data/**/index.html" in (ROOT / ".gitignore").read_text()
+    for workflow in (ROOT / ".github" / "workflows").glob("*.yml"):
+        runs_it = [line for line in workflow.read_text().splitlines() if re.search(r"python3?\s+\S*dir_index", line)]
+        assert runs_it == [], workflow.name
+    if not (ROOT / ".git").exists():
+        return
+    import shutil
+    import subprocess
+    if shutil.which("git") is None:
+        return
+    tracked = subprocess.run(["git", "ls-files", "data"], capture_output=True, text=True, cwd=ROOT, check=True).stdout.split()
+    assert [p for p in tracked if p.endswith("/index.html") or p == "data/index.html"] == []

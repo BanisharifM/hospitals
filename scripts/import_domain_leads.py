@@ -76,12 +76,14 @@ def sutton(path: str) -> dict[str, str]:
 
 
 WIKIDATA_SPARQL = """
-SELECT ?h ?hLabel ?site ?cityLabel ?zip WHERE {
+SELECT ?h ?hLabel ?site ?cityLabel ?zip ?state WHERE {
   ?h wdt:P31/wdt:P279* wd:Q16917 ;
      wdt:P17 wd:Q30 ;
      wdt:P856 ?site .
   OPTIONAL { ?h wdt:P131 ?city }
   OPTIONAL { ?h wdt:P281 ?zip }
+  # the state: the nearest enclosing place with an ISO 3166-2 code such as US-IL (#57)
+  OPTIONAL { ?h wdt:P131* ?region . ?region wdt:P300 ?state . FILTER(STRSTARTS(?state, "US-")) }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
 """
@@ -92,8 +94,52 @@ def _norm_city(s: str) -> str:
     return " ".join(s.replace(",", " ").split())
 
 
-def wikidata(_path: str = "") -> dict[str, str]:
+def match_wikidata(items, cms, name_score) -> dict[str, tuple[float, dict, list[str]]]:
+    """CCN -> (name score, Wikidata item, domains) for each confident, unambiguous match.
+
+    Candidates are the CMS hospitals in the item's ZIP or in its city. A city name alone is not
+    enough, because many are used in several states (Springfield, Jackson, ...): a city is
+    only used within the item's own state, or, when Wikidata gives no state, only if no
+    other state has a city of that name (#57)."""
     import pandas as pd
+
+    cms = cms.copy()
+    cms["city_n"] = cms["city"].map(_norm_city)
+    cms["zip5"] = cms["zip"].astype(str).str[:5]
+    by_city_state = {k: g for k, g in cms.groupby(["city_n", "state"])}
+    states_of_city = cms.groupby("city_n")["state"].agg(set).to_dict()
+    by_zip = {k: g for k, g in cms.groupby("zip5")}
+
+    best: dict[str, tuple[float, dict, list[str]]] = {}
+    for it in items:
+        if not it["label"] or it["label"] == it["qid"]:
+            continue
+        doms = []
+        for h in candidate_hosts(*it["sites"]):
+            d = base_domain(h)
+            if d not in doms:
+                doms.append(d)
+        if not doms:
+            continue
+        cands = [by_zip[z] for z in it["zips"] if z in by_zip]
+        for c in it["cities"]:
+            known = states_of_city.get(c, set())
+            states = it.get("states") or (known if len(known) == 1 else set())
+            cands += [by_city_state[(c, st)] for st in states if (c, st) in by_city_state]
+        if not cands:
+            continue
+        pool = pd.concat(cands).drop_duplicates("ccn")
+        scored = sorted(((name_score(it["label"], n), c) for c, n in zip(pool["ccn"], pool["name"])), reverse=True)
+        top, ccn = scored[0]
+        # confident and unambiguous within the same city/ZIP
+        if top < 0.75 or (len(scored) > 1 and scored[1][0] >= top - 0.05):
+            continue
+        if ccn not in best or top > best[ccn][0]:
+            best[ccn] = (top, it, doms)
+    return best
+
+
+def wikidata(_path: str = "") -> dict[str, str]:
     import requests
     from hpthub.discover import name_score
     from hpthub.registry import load_cms
@@ -108,43 +154,18 @@ def wikidata(_path: str = "") -> dict[str, str]:
     for b in r.json()["results"]["bindings"]:
         qid = b["h"]["value"].rsplit("/", 1)[-1]
         it = items.setdefault(qid, {"qid": qid, "label": b.get("hLabel", {}).get("value", ""),
-                                    "sites": [], "cities": set(), "zips": set()})
+                                    "sites": [], "cities": set(), "zips": set(), "states": set()})
         if b["site"]["value"] not in it["sites"]:
             it["sites"].append(b["site"]["value"])
         if "cityLabel" in b:
             it["cities"].add(_norm_city(b["cityLabel"]["value"]))
         if "zip" in b:
             it["zips"].add(b["zip"]["value"][:5])
+        if "state" in b:
+            it["states"].add(b["state"]["value"].removeprefix("US-"))
     print(f"{len(items)} Wikidata US hospitals with an official website")
 
-    cms = load_cms()
-    cms["city_n"] = cms["city"].map(_norm_city)
-    cms["zip5"] = cms["zip"].astype(str).str[:5]
-    by_city = {k: g for k, g in cms.groupby("city_n")}
-    by_zip = {k: g for k, g in cms.groupby("zip5")}
-
-    best: dict[str, tuple[float, dict, list[str]]] = {}
-    for it in items.values():
-        if not it["label"] or it["label"] == it["qid"]:
-            continue
-        doms = []
-        for h in candidate_hosts(*it["sites"]):
-            d = base_domain(h)
-            if d not in doms:
-                doms.append(d)
-        if not doms:
-            continue
-        cands = [by_city[c] for c in it["cities"] if c in by_city] + [by_zip[z] for z in it["zips"] if z in by_zip]
-        if not cands:
-            continue
-        pool = pd.concat(cands).drop_duplicates("ccn")
-        scored = sorted(((name_score(it["label"], n), c) for c, n in zip(pool["ccn"], pool["name"])), reverse=True)
-        top, ccn = scored[0]
-        # confident and unambiguous within the same city/ZIP
-        if top < 0.75 or (len(scored) > 1 and scored[1][0] >= top - 0.05):
-            continue
-        if ccn not in best or top > best[ccn][0]:
-            best[ccn] = (top, it, doms)
+    best = match_wikidata(items.values(), load_cms(), name_score)
 
     rows = [{"ccn": c, "wikidata_id": it["qid"], "wikidata_label": it["label"],
              "wikidata_url": f"https://www.wikidata.org/wiki/{it['qid']}",

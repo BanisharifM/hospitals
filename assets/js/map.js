@@ -26,7 +26,7 @@ export function legendHtml(metric) {
 function tipHtml(s, selected) {
   return `<h4>${esc(s.name)}</h4><div class="big">${Math.round(s.pct * 100)}% <span class="muted tip-unit">compliant</span></div>
     <dl><dt>Total hospitals</dt><dd>${fmt(s.total)}</dd><dt><i class="dot ok"></i>Compliant</dt><dd>${fmt(s.pass)}</dd><dt><i class="dot warn"></i>Not machine readable</dt><dd>${fmt(s.amber)}</dd>
-    <dt><i class="dot bad"></i>Not compliant</dt><dd>${fmt(s.fail)}</dd><dt><i class="dot exempt"></i>Exempt</dt><dd>${fmt(s.exempt)}</dd></dl>
+    <dt><i class="dot bad"></i>Not compliant</dt><dd>${fmt(s.fail)}</dd><dt><i class="dot maybe"></i>Possibly exempt</dt><dd>${fmt(s.mayBeExempt)}</dd><dt><i class="dot exempt"></i>Exempt</dt><dd>${fmt(s.exempt)}</dd></dl>
     <div class="hint">${selected ? "Click to clear the filter" : "Click to filter the table"}</div>`;
 }
 

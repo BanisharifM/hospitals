@@ -55,11 +55,11 @@
     <article>
       <section id="what">
         <h2><span class="n">01</span>What this is</h2>
-        <p>Since 2021, US hospitals must publish their prices, including the rates they negotiate with insurers, in machine-readable files, and since 2025 list those files in a <code>cms-hpt.txt</code> file at the root of their website. This hub finds those files for every hospital, checks that the listing works, and puts all the links in one searchable place.</p>
+        <p>Since 2021, US hospitals must publish their prices, including the rates they negotiate with insurers, in machine-readable files, and since 2024 list those files in a <code>cms-hpt.txt</code> file at the root of their website. This hub finds those files for every hospital, checks that the listing works, and puts all the links in one searchable place.</p>
         <p>The Hospital Price Transparency Hub is an open, research-oriented catalog of where every Medicare-certified US hospital publishes its price transparency files. For each hospital it lists:</p>
         <ul>
           <li><strong>Hospital information</strong> from CMS: CMS Certification Number (CCN), name, address, type, ownership and bed count.</li>
-          <li><strong>Every field of its <code>cms-hpt.txt</code></strong>: location name, source page, price-file (MRF) link, contact name and email.</li>
+          <li><strong>Every field of its <code>cms-hpt.txt</code></strong>: location name, source page, price-file (MRF) link, and whether a contact is listed. Staff names and emails are not republished; they stay in the hospital's own file.</li>
           <li><strong>Price-file metadata</strong>: format, size, last-modified date and HTTP status, from an HTTP <code>HEAD</code> request. Some servers (Box, some API gateways and CDNs) refuse HEAD; for those the file is checked with a <code>GET</code> for its first byte only (<code>Range: bytes=0-0</code>), and the connection is closed after the headers. Those files are marked "checked by GET" in the table and in the <code>mrf_check_method</code> column. For each working link (except ZIP, Excel and gzip files), the date the hospital writes in the file itself (<code>last_updated_on</code>, required by the CMS template) is read from the file's first 16 KB with one <code>Range</code> request, and reading stops there. No prices are kept. It is in the <code>mrf_last_updated_on</code> column, next to <code>mrf_last_modified</code>, the date the web server reports.</li>
         </ul>
         <div class="callout"><p><strong>A complete, curated list of every CMS hospital</strong>, its website and its <code>cms-hpt.txt</code> file, with a direct link to each price file and its format, size and date. It is all in one place, so researchers can bulk-download exactly the files they need.</p></div>
@@ -73,7 +73,7 @@
           <tbody>
             <tr><td><a href="https://moqri-lab.org/hospitals/data/catalog.csv">catalog.csv</a></td><td>Full catalog, one row per hospital and price file</td></tr>
             <tr><td><a href="https://moqri-lab.org/hospitals/data/ccn_ein.csv">ccn_ein.csv</a></td><td>CCN to EIN crosswalk: one row per hospital (CCN) and Employer Identification Number, read from its price-file names (with the NPI when the name carries one), or from IRS Form 990 Schedule H for nonprofits</td></tr>
-            <tr><td><a href="https://moqri-lab.org/hospitals/data/registry/hospitals.csv">hospitals.csv</a></td><td>All 6,166 active Medicare-certified hospitals (5,845 covered by the price transparency rule; 321 exempt: federal, and some state psychiatric), by state and then name, with the website each source gives</td></tr>
+            <tr><td><a href="https://moqri-lab.org/hospitals/data/registry/hospitals.csv">hospitals.csv</a></td><td>All 6,166 active Medicare-certified hospitals (5,823 covered by the price transparency rule; 195 exempt: federal and tribally operated; 148 state psychiatric hospitals possibly exempt, not yet verified), by state and then name, with the website each source gives</td></tr>
             <tr><td><a href="https://moqri-lab.org/hospitals/data/discovery/hpt_txt_entries.csv">hpt_txt_entries.csv</a></td><td>Every entry of every cms-hpt.txt read</td></tr>
             <tr><td><a href="https://moqri-lab.org/hospitals/data/discovery/domains.csv">domains.csv</a></td><td>Every website checked, with the result</td></tr>
             <tr><td><a href="https://moqri-lab.org/hospitals/CATALOG.md">CATALOG.md</a></td><td>The catalog as a readable Markdown table</td></tr>
@@ -87,7 +87,7 @@
         <div class="table-scroll"><table class="doc-table">
           <thead><tr><th>What</th><th>Source</th></tr></thead>
           <tbody>
-            <tr><td>Hospital list</td><td>CMS <a href="https://data.cms.gov/search?keywords=Provider%20of%20Services%20File">Provider of Services</a>, hospital extract Q3 2026 (<a href="https://data.cms.gov/sites/default/files/2026-10/e5a8afbb-a1f4-4d3b-bdb9-3968e194da0e/Hospital_and_other.DATA.Q3_2026.csv">CSV</a>): every hospital with an active Medicare certification (termination code 00) that is a general acute care, critical access, psychiatric, rehabilitation, long-term acute care, children's or rural emergency hospital, plus the federal (VA and military) hospitals. 6,166 hospitals, one row per CMS Certification Number (CCN); 5,845 of them are covered by the price transparency rule and 321 are exempt, with bed counts (<code>BED_CNT</code>; one CCN can cover several campuses). Public domain.</td></tr>
+            <tr><td>Hospital list</td><td>CMS <a href="https://data.cms.gov/search?keywords=Provider%20of%20Services%20File">Provider of Services</a>, hospital extract Q3 2026 (<a href="https://data.cms.gov/sites/default/files/2026-10/e5a8afbb-a1f4-4d3b-bdb9-3968e194da0e/Hospital_and_other.DATA.Q3_2026.csv">CSV</a>): every hospital with an active Medicare certification (termination code 00) that is a general acute care, critical access, psychiatric, rehabilitation, long-term acute care, children's or rural emergency hospital, plus the federal (VA and military) hospitals. 6,166 hospitals, one row per CMS Certification Number (CCN); 5,823 of them are covered by the price transparency rule, 195 are exempt and 148 are possibly exempt, with bed counts (<code>BED_CNT</code>; one CCN can cover several campuses). Public domain.</td></tr>
             <tr><td>Hospital names and addresses</td><td>CMS <a href="https://data.cms.gov/provider-data/dataset/xubh-q36u">Hospital General Information</a> (dataset xubh-q36u, July 2026 release; <a href="https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf">data dictionary</a>) where it lists the CCN, otherwise the Provider of Services. Hospital General Information leaves out rehabilitation, long-term acute care and the 11 PPS-exempt cancer hospitals, which is why the list starts from Provider of Services.</td></tr>
             <tr><td>Price-file links</td><td>Each hospital's own <code>cms-hpt.txt</code>, required at the root of its website (<a href="https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-E/part-180">45 CFR 180</a>, <a href="https://www.cms.gov/priorities/key-initiatives/hospital-price-transparency">CMS Hospital Price Transparency</a>, <a href="https://github.com/CMSgov/hospital-price-transparency">CMS file specification</a>).</td></tr>
             <tr><td>Price-file format, size, date</td><td>HTTP <code>HEAD</code> request to each price-file link, or a first-byte <code>GET</code> where HEAD is refused (no download). The file's own <code>last_updated_on</code> date comes from its first 16 KB.</td></tr>
@@ -108,6 +108,7 @@
           <div class="src"><h3><span class="tag">5</span>Inferred</h3><p>For hospitals no source covers: another website's cms-hpt.txt that lists the hospital, or a domain built from its name (such as wiregrassmedicalcenter.org). Kept only if the home page shows the hospital's street address, or ZIP and city, or the website lists the hospital's exact name and already serves hospitals in the same state (<a href="https://moqri-lab.org/hospitals/data/registry/inferred_websites.csv">evidence</a>).</p></div>
           <div class="src"><h3><span class="tag">6</span>LLM</h3><p>Websites proposed by a large language model for hospitals the other sources missed; each one's cms-hpt.txt was checked to list the hospital, and the crawl verifies it again (<a href="https://moqri-lab.org/hospitals/data/registry/domains.csv">list</a>, marked <code>llm</code>).</p></div>
           <div class="src"><h3><span class="tag">7</span>Claude</h3><p>Websites found by Claude (AI) on review, usually for hospitals now run by a different system (<a href="https://moqri-lab.org/hospitals/data/registry/domains.csv">list, with a note for each</a>).</p></div>
+          <div class="src"><h3><span class="tag">8</span>Manual</h3><p>Websites a volunteer checked by hand, marked <code>manual</code> in the same list (<a href="https://moqri-lab.org/hospitals/data/registry/domains.csv">list, with a note for each</a>).</p></div>
         </div>
       </section>
 
@@ -141,7 +142,22 @@
 
       <section id="estimate">
         <h2><span class="n">07</span>Totals and the negotiated-price estimate</h2>
-        <p>The home page counts each distinct price-file link once. The number of negotiated prices is an <strong>estimate</strong> made from file sizes alone. It divides each file's size (from the HEAD response; files reporting no size get the median size of their format) by the typical space one payer-specific negotiated price takes in the CMS template:</p>
+        <p>The home page counts each distinct price-file link once.
+The number of negotiated prices is an <strong>estimate</strong>
+made from file sizes alone. It divides each eligible file's
+size by the typical space one payer-specific negotiated price
+takes in the CMS template. Eligible files without a reported
+size receive the median size of their format.</p>
+
+        <p>Links with recognized file extensions returning HTTP 404
+or 410 are excluded from size and price estimates, except
+when server-wide failures suggest unreliable automated
+checks. Links without recognized file extensions remain
+eligible because some may require a browser session or
+download request. HTTP 403 responses remain eligible
+because they may represent automated access restrictions
+rather than missing files. All discovered links remain
+counted in the price-file total.</p>
         <div class="table-scroll"><table class="doc-table">
           <thead><tr><th>Format</th><th>Bytes per price (typical, range)</th></tr></thead>
           <tbody>
@@ -155,8 +171,8 @@
 
       <section id="exempt">
         <h2><span class="n">08</span>Exempt hospitals</h2>
-        <p>Federally owned or operated hospitals (VA, DoD and Indian Health Service) are deemed compliant and are not checked. State forensic hospitals that treat only people in penal custody are also deemed compliant; state psychiatric hospitals are listed as "possibly exempt", because public data does not say which are purely forensic. Tribally operated hospitals are not exempt (<a href="https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-E/part-180/subpart-A/section-180.30">45 CFR 180.30(b)</a>).</p>
-        <p>They are in the <a href="index.html?check=exempt">main table</a> with a grey <span class="badge exempt">– Exempt</span> in the compliance column, hidden by default: untick "Exclude exempt" to show them. Select a hospital to see why it is exempt.</p>
+        <p>Federally owned or operated hospitals (VA, DoD and Indian Health Service) are deemed compliant and are not checked, and so are hospitals operated by an Indian Health Program, which includes tribally operated hospitals (<a href="https://www.law.cornell.edu/uscode/text/25/1603">25 U.S.C. 1603(12)</a>). Each of those has a source in <a href="data/registry/indian_health_programs.csv">indian_health_programs.csv</a>, because CMS ownership "Tribal" alone does not show who runs a hospital. State forensic hospitals that treat only people in penal custody are also deemed compliant; state psychiatric hospitals are labeled "possibly exempt", because public data does not say which are purely forensic. Their own results are shown, but they are counted as a separate group and left out of the compliance share until their status is known. See <a href="https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-E/part-180/subpart-A/section-180.30">45 CFR 180.30(b)</a>.</p>
+        <p>Exempt hospitals are in the <a href="index.html?check=exempt">main table</a> with a grey <span class="badge exempt">– Exempt</span> in the compliance column, hidden by default: untick "Exclude exempt" to show them. Possibly exempt state psychiatric hospitals stay visible, with their own result and a "Possibly exempt" label. Select a hospital to see why.</p>
       </section>
 
       <section id="run">

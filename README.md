@@ -9,7 +9,8 @@ For each CMS-certified hospital, the catalog lists:
 
 - **Hospital info** from CMS: CCN, name, address, type, ownership, bed count
 - **Every field of its `cms-hpt.txt`**: location name, source page URL,
-  price-file (MRF) URL, contact name and contact email
+  price-file (MRF) URL, and whether a contact is listed (`has_contact`; the
+  names and emails themselves are not republished, see each hospital's own `cms-hpt.txt`)
 - **Price-file metadata**: format, size, last-modified date and HTTP status,
   taken from an HTTP `HEAD` request, and the date the hospital writes in the
   file itself (`last_updated_on`), read from its first 16 KB
@@ -25,16 +26,16 @@ files they need.
 | [`data/catalog.csv`](data/catalog.csv) | Full catalog, one row per hospital × price file |
 | [`data/ccn_ein.csv`](data/ccn_ein.csv) | CCN to EIN crosswalk, read from price-file names (`<EIN>_<name>_standardcharges`) |
 | [moqri-lab.org/hospitals](https://moqri-lab.org/hospitals/) | Map and searchable table ([`index.html`](index.html)); methods on the [About tab](https://moqri-lab.org/hospitals/about.html) |
-| [`data/registry/hospitals.csv`](data/registry/hospitals.csv) | All 6,166 active Medicare-certified hospitals (5,845 covered by the price transparency rule; 321 exempt: federal, and some state psychiatric), by state and then name |
+| [`data/registry/hospitals.csv`](data/registry/hospitals.csv) | All 6,166 active Medicare-certified hospitals (5,823 covered by the price transparency rule; 195 exempt: federal and tribally operated; 148 state psychiatric hospitals possibly exempt, not yet verified), by state and then name |
 | [`data/discovery/`](data/discovery) | Raw crawl results: domains checked, every `cms-hpt.txt` entry |
 
 ## Sources
 
 | What | Source | Link |
 |---|---|---|
-| Hospital list (6,166 hospitals with an active Medicare certification, 5,845 of them covered by the rule: acute, critical access, psychiatric, rehab, long-term acute care, children's, rural emergency, plus federal VA/military), with bed count (`BED_CNT`) | CMS Provider of Services, hospital extract, Q3 2026 (2026-07-01 to 2026-09-30), `PGM_TRMNTN_CD` = 00 | [search](https://data.cms.gov/search?keywords=Provider%20of%20Services%20File) · [CSV](https://data.cms.gov/sites/default/files/2026-10/e5a8afbb-a1f4-4d3b-bdb9-3968e194da0e/Hospital_and_other.DATA.Q3_2026.csv) |
+| Hospital list (6,166 hospitals with an active Medicare certification, 5,823 of them covered by the rule: acute, critical access, psychiatric, rehab, long-term acute care, children's, rural emergency, plus federal VA/military), with bed count (`BED_CNT`) | CMS Provider of Services, hospital extract, Q3 2026 (2026-07-01 to 2026-09-30), `PGM_TRMNTN_CD` = 00 | [search](https://data.cms.gov/search?keywords=Provider%20of%20Services%20File) · [CSV](https://data.cms.gov/sites/default/files/2026-10/e5a8afbb-a1f4-4d3b-bdb9-3968e194da0e/Hospital_and_other.DATA.Q3_2026.csv) |
 | Names, addresses, type and ownership (where listed) | CMS Hospital General Information, data.cms.gov dataset `xubh-q36u`, July 2026 release. It leaves out rehab, long-term acute care and the 11 cancer hospitals, so it is used only to clean up names. | [dataset](https://data.cms.gov/provider-data/dataset/xubh-q36u) · [dictionary](https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf) |
-| Price-file links, locations, contacts | Each hospital's own `cms-hpt.txt` (required by CMS since 2025) | [45 CFR 180](https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-E/part-180) · [CMS HPT](https://www.cms.gov/priorities/key-initiatives/hospital-price-transparency) · [CMS spec](https://github.com/CMSgov/hospital-price-transparency) |
+| Price-file links, locations, contacts | Each hospital's own `cms-hpt.txt` (required by CMS since January 2024) | [45 CFR 180](https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-E/part-180) · [CMS HPT](https://www.cms.gov/priorities/key-initiatives/hospital-price-transparency) · [CMS spec](https://github.com/CMSgov/hospital-price-transparency) |
 | cms-hpt.txt when the live site refuses automated access | Latest public archive copy: [Internet Archive](https://web.archive.org) or [Common Crawl](https://commoncrawl.org), dated and linked in the catalog (`hpt_txt_source`, `hpt_txt_url`); bot protection is never bypassed. The refusal itself is recorded in `hpt_txt_access_issue` (CMS requires the file for automated discovery, 45 CFR 180.50). | — |
 | Price-file format, size, date | HTTP `HEAD` of each price-file URL (no download); `last_updated_on` from the file's first 16 KB | — |
 | Website leads (candidates only, verified live) | Health-system name rules; official websites (P856) from Wikidata (CC0); hospital `website` tags from OpenStreetMap (© OpenStreetMap contributors, ODbL); hostnames from DoltHub/TPAFS transparency-data (CC BY-SA 4.0) and nathansutton/hospital-price-transparency (Apache-2.0) | [rules](data/registry/system_domains.csv) · [Wikidata](https://www.wikidata.org) · [matches](data/registry/wikidata_hospitals.csv) · [OpenStreetMap](https://www.openstreetmap.org/copyright) · [OSM matches](data/registry/osm_hospitals.csv) · [inferred](data/registry/inferred_websites.csv) · [TPAFS](https://github.com/TPAFS/transparency-data) · [nathansutton](https://github.com/nathansutton/hospital-price-transparency) |
@@ -44,9 +45,12 @@ CCN can cover several campuses (AdventHealth Orlando's 3,289 beds span
 multiple campuses). The catalog's `n_campuses` column counts the distinct
 `cms-hpt.txt` location names attached to each CCN. Crawls go through hospitals alphabetically by name.
 
-VA and DoD hospitals are marked `hpt_exempt`, because federal hospitals are
-deemed compliant (45 CFR 180.30(b)). They are skipped by default when
-crawling.
+VA, DoD and Indian Health Service hospitals, and hospitals run by a tribe or
+tribal organization, are marked `hpt_exempt`: 45 CFR 180.30(b) deems federal
+hospitals and hospitals operated by an Indian Health Program compliant. The
+tribally run ones are listed, each with a source, in
+[`data/registry/indian_health_programs.csv`](data/registry/indian_health_programs.csv).
+Exempt hospitals are skipped by default when crawling.
 
 No official source lists hospital websites. The domain for each hospital
 comes from [`data/registry/system_domains.csv`](data/registry/system_domains.csv)
@@ -114,6 +118,59 @@ python -m hpthub site                  # write data/catalog.csv, CATALOG.md, dat
 
 The **discover** GitHub Action runs this weekly and on demand
 (Actions → discover → Run workflow, with a `limit`).
+
+### Download hospital price files
+
+The downloader retrieves machine-readable files (MRFs) for
+selected hospitals using their CMS Certification Numbers (CCNs).
+It reads matched URLs from `data/discovery/hospital_mrfs.csv`.
+
+Preview the selected files without downloading them:
+
+```bash
+python -m hpthub download --ccn 042012 220119 --dry-run
+```
+
+Download files for one or more hospitals:
+
+```bash
+python -m hpthub download --ccn 042012 220119
+```
+
+Preserve leading zeros when entering CCNs.
+
+#### Storage and verification
+
+Files are saved to `~/hospital-downloads/`, outside the repository.
+Each download attempt is recorded in `manifest.csv`, including
+the CCN, source URL, local path, file size, SHA-256 checksum,
+HTTP status, elapsed time and any errors.
+
+Running the same command again verifies previously downloaded
+files against their recorded SHA-256 checksums and skips intact
+copies. Local verification does not detect remote changes at
+an unchanged URL.
+
+#### Interrupted downloads
+
+The downloader supports resuming partial transfers when the
+server advertises byte-range support and provides a strong ETag.
+It validates the returned byte range before appending data.
+
+Gzip-encoded HTTP responses are decoded during download and
+restart from the beginning if interrupted. ZIP archives are
+preserved without extraction.
+
+#### Resource usage
+
+Downloads run sequentially using the project's existing HTTP
+session and retry policy. Files are streamed to disk in 1 MiB
+chunks to limit memory usage.
+
+Individual hospital files can reach tens of gigabytes. Ensure
+sufficient disk space before downloading large collections.
+Actual downloads are restricted to local execution and are
+disabled in GitHub Actions.
 
 ## Contributing
 

@@ -25,7 +25,8 @@ function nameCell(h, { q }) {
     <div class="h-sub">${esc(h.city)}, ${esc(h.state)}</div>${note}`;
 }
 
-const statusCell = (h) => badge(h.status) + (h.status !== "pass" && h.reason ? `<span class="reason">${esc(h.reason)}</span>` : "");
+const statusCell = (h) => badge(h.status) + (h.status !== "pass" && h.reason ? `<span class="reason">${esc(h.reason)}</span>` : "")
+  + (h.mayBeExempt ? `<span class="reason">Possibly exempt (state psychiatric)</span>` : "");
 
 function webCell(h) {
   if (!h.domain) return '<span class="muted">Unknown</span>';
