@@ -155,12 +155,33 @@ def test_a_host_name_that_cannot_be_encoded_never_raises(monkeypatch):
     assert calls == urls
 
 
-def test_a_failure_on_another_port_of_the_same_host_does_not_count_against_the_origin_that_works(monkeypatch):
-    urls = [f"https://a.org/{i}" for i in range(6)]
-    outcomes = {u: failure(u).replace("port=443", "port=8443") for u in urls[:4]}  # redirected to a broken port
-    df, calls = run(monkeypatch, outcomes, urls)
-    assert calls == urls
-    assert not df["mrf_error"].str.startswith("not tried").any()
+@pytest.mark.parametrize("scheme, other", [("http", "port=443"), ("https", "port=8443")])
+def test_a_failure_on_another_scheme_or_port_of_the_same_host_counts(monkeypatch, scheme, other):
+    urls = [f"{scheme}://apps.example.org/f{i}.json" for i in range(10)]  # the link redirects to a pool that fails
+    err = failure("https://apps.example.org/x", "SSLError").replace("port=443", other)
+    _, calls = run(monkeypatch, {u: err for u in urls}, urls)
+    assert calls == urls[:discover.MAX_HOST_FAILURES]
+
+
+def test_a_success_on_one_origin_does_not_reset_the_failures_of_another_origin_of_the_same_host(monkeypatch):
+    bad = [f"http://a.org/{i}" for i in range(4)]
+    good = [f"https://a.org/{i}" for i in range(4)]
+    urls = [u for pair in zip(bad, good) for u in pair]  # http fails, https works, alternating
+    _, calls = run(monkeypatch, {u: failure(u) for u in bad}, urls)
+    assert [c for c in calls if c.startswith("http://")] == bad[:discover.MAX_HOST_FAILURES]
+    assert [c for c in calls if c.startswith("https://")] == good
+
+
+def test_the_host_in_an_error_is_compared_without_a_trailing_dot_or_capitals(monkeypatch):
+    urls = [f"https://localhost/{i}" for i in range(6)]
+    err = failure(urls[0], host="LocalHost.")
+    _, calls = run(monkeypatch, {u: err for u in urls}, urls)
+    assert calls == urls[:discover.MAX_HOST_FAILURES]
+
+
+def test_a_host_name_with_a_trailing_dot_is_the_same_host():
+    assert discover.origin("https://a.org./1") == discover.origin("https://a.org/2")
+    assert discover.by_host(["https://a.org./1", "https://a.org/2"]) == [["https://a.org./1", "https://a.org/2"]]
 
 
 def test_a_host_name_written_in_a_links_query_string_is_not_the_failing_host(monkeypatch):

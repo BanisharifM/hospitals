@@ -632,14 +632,15 @@ def run_head(path: Path | None = None, workers: int = HEAD_WORKERS) -> Path:
 MAX_HOST_FAILURES = 3  # connection failures in a row before the rest of an origin's links are skipped
 CONNECTION_FAILURES = ("SSLError", "ConnectionError", "ConnectTimeout", "ReadTimeout", "RetryError")  # as mrf_error begins: the host does not answer, or keeps refusing (429, 5xx)
 DEFAULT_PORTS = {"http": 80, "https": 443}
-POOL = re.compile(r"\w+: \w*ConnectionPool\(host='([^']*)', port=(\d+)\)")  # how requests names the server a connection failed on
+POOL = re.compile(r"\w+: \w*ConnectionPool\(host='([^']*)', port=\d+\)")  # how requests names the server a connection failed on
 
 
 def ascii_host(host: str) -> str:
-    """The host as requests spells it in its errors (Unicode names in punycode); unchanged if it cannot be encoded."""
+    """The host as requests spells it in its errors: lower case, Unicode names in punycode, no trailing dot."""
+    host = host.lower().removesuffix(".")
     try:
         return idna.encode(host, uts46=True).decode()
-    except UnicodeError:
+    except UnicodeError:  # a name that cannot be encoded stays as written
         return host
 
 
@@ -652,7 +653,7 @@ def origin(url: str) -> tuple:
         port = DEFAULT_PORTS.get(scheme) if u.port is None else u.port
     except ValueError:
         port = None
-    return scheme, ascii_host((u.hostname or "").lower()), port
+    return scheme, ascii_host(u.hostname or ""), port
 
 
 def by_host(urls: list[str]) -> list[list[str]]:
@@ -663,10 +664,11 @@ def by_host(urls: list[str]) -> list[list[str]]:
     return sorted(groups.values(), key=len, reverse=True)
 
 
-def names_origin(error: str, o: tuple) -> bool:
-    """True if a connection error is about origin `o` itself: its pool message names this host and port."""
+def names_host(error: str, host: str) -> bool:
+    """True if a connection error is about `host` itself: its pool message names this host (on any scheme or port,
+    as a link may redirect from http to the https of the same server)."""
     m = POOL.match(error)
-    return bool(m) and (ascii_host(m[1].lower()), int(m[2])) == o[1:]
+    return bool(m) and ascii_host(m[1]) == host
 
 
 def check_host(sess, read_sess, urls: list[str]) -> list[dict]:
@@ -675,7 +677,7 @@ def check_host(sess, read_sess, urls: list[str]) -> list[dict]:
     After MAX_HOST_FAILURES connection failures, timeouts or refusals (429, 5xx) in a row the rest of that origin
     (scheme and port) are not tried: a server whose certificate fails or that does not answer will not answer the next
     link either (apps.para-hcfs.com has about 300 links that all fail the same TLS check), while its other origin may work.
-    Only a failure that names this origin's host and port counts: a link that redirects elsewhere and fails there says
+    Only a failure that names this host counts: a link that redirects to another host and fails there says
     nothing about this one. A success, or any answer from the server, starts the count again."""
     out, failures, last = [], Counter(), {}
     for u in urls:
@@ -688,7 +690,7 @@ def check_host(sess, read_sess, urls: list[str]) -> list[dict]:
             continue
         rec = head_mrf(sess, u, read_sess)
         error = rec.get("mrf_error") or ""
-        if error.startswith(CONNECTION_FAILURES) and names_origin(error, o):
+        if error.startswith(CONNECTION_FAILURES) and names_host(error, o[1]):
             failures[o], last[o] = failures[o] + 1, error[:120]
         else:
             failures[o] = 0
