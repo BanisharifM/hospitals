@@ -172,6 +172,30 @@ def test_a_success_on_one_origin_does_not_reset_the_failures_of_another_origin_o
     assert [c for c in calls if c.startswith("https://")] == good
 
 
+@pytest.mark.parametrize("pool, port", [("HTTPConnectionPool", 80), ("HTTPSConnectionPool", 443)])
+def test_a_failure_in_a_plain_http_or_a_tls_pool_message_counts(monkeypatch, pool, port):
+    urls = [f"http://a.org/{i}" for i in range(7)]
+    err = f"ConnectionError: {pool}(host='a.org', port={port}): Max retries exceeded with url: /x"
+    _, calls = run(monkeypatch, {u: err for u in urls}, urls)
+    assert calls == urls[:discover.MAX_HOST_FAILURES]
+
+
+@pytest.mark.parametrize("pool_host, counts", [
+    ("a.org", True), ("A.ORG", True), ("a.org.", True),
+    ("www.a.org", False), ("aa.org", False), ("a.org.evil", False), ("org", False), ("a.or", False),
+])
+def test_only_the_exact_host_of_a_link_counts(monkeypatch, pool_host, counts):
+    urls = [f"https://a.org/{i}" for i in range(7)]
+    _, calls = run(monkeypatch, {u: failure(u, host=pool_host) for u in urls}, urls)
+    assert calls == (urls[:discover.MAX_HOST_FAILURES] if counts else urls)
+
+
+def test_a_failure_on_the_parent_host_does_not_count_for_a_subdomain_link(monkeypatch):
+    urls = [f"https://www.a.org/{i}" for i in range(7)]
+    _, calls = run(monkeypatch, {u: failure(u, host="a.org") for u in urls}, urls)
+    assert calls == urls
+
+
 def test_the_host_in_an_error_is_compared_without_a_trailing_dot_or_capitals(monkeypatch):
     urls = [f"https://localhost/{i}" for i in range(6)]
     err = failure(urls[0], host="LocalHost.")
