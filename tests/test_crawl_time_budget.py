@@ -126,9 +126,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/next{type(self).hits}")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
-            elif type(self).mode == "limited":
+            elif type(self).mode in ("limited", "limited_short_wait"):
                 self.send_response(429)
-                self.send_header("Retry-After", "3600")
+                self.send_header("Retry-After", "1" if type(self).mode == "limited_short_wait" else "3600")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
             elif type(self).mode == "not_found":
@@ -706,6 +706,12 @@ def test_a_stream_cannot_start_a_transport_read_after_its_deadline(server):
         assert discover.access_issue(refused.status, refused.error) == "timed out" and Handler.hits == 1
 
 
+def test_an_expired_hop_keeps_its_timeout_message():
+    with http.session(retries=0) as sess:
+        with pytest.raises(requests.exceptions.ReadTimeout, match="^no answer after 0 s$"):
+            http.get_within(sess, "http://localhost/", started=time.monotonic(), max_seconds=0)
+
+
 def test_a_slow_read_through_a_proxy_obeys_the_deadline(server):
     with http.session(retries=0) as sess:
         sess.trust_env = False
@@ -742,6 +748,17 @@ def test_a_slow_refusal_body_keeps_its_status_without_extending_the_drain(server
     assert "too many 429 error responses" in f.error
 
 
+def test_a_rate_limit_survives_a_retry_wait_that_will_not_fit(server):
+    with http.session(retries=1) as sess:
+        started = time.monotonic()
+        f = http.fetch_head(sess, server("limited_short_wait"), max_seconds=0.5)
+        elapsed = time.monotonic() - started
+    assert discover.access_issue(f.status, f.error) == "rate-limited automated access (HTTP 429)", f.error
+    assert "too many 429 error responses" in f.error
+    assert Handler.hits == 1
+    assert elapsed < 0.7, elapsed
+
+
 def test_an_open_stream_exposes_the_socket_descriptor(server):
     url = server("ok")
     with requests.Session() as plain, http.session(retries=0) as crawl:
@@ -769,6 +786,7 @@ def silent_tls_peer(retry_context=None):
                 release.wait(3)  # bound the test even if the client sets no handshake timeout
 
     with ThreadingTCPServer(("127.0.0.1", 0), Peer) as srv:
+        srv.daemon_threads = True
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
             yield f"https://127.0.0.1:{srv.server_address[1]}/", connections
@@ -786,6 +804,23 @@ def test_a_retry_connection_gets_only_the_time_left_after_the_wait(tmp_path):
     assert len(connections) == 2 and connections[1] - connections[0] >= 1
     assert discover.access_issue(f.status, f.error) == "timed out", f.error
     assert elapsed < 1.8, elapsed
+
+
+def test_a_silent_handshake_gets_only_the_time_left_after_tcp(monkeypatch):
+    connect = socket.socket.connect
+
+    def slow_connect(sock, address):
+        time.sleep(0.4)
+        return connect(sock, address)
+
+    with silent_tls_peer() as (url, connections), http.session(retries=0) as sess:
+        monkeypatch.setattr(socket.socket, "connect", slow_connect)
+        started = time.monotonic()
+        f = http.fetch_head(sess, url, max_seconds=0.5)
+        elapsed = time.monotonic() - started
+    assert len(connections) == 1
+    assert discover.access_issue(f.status, f.error) == "timed out", f.error
+    assert 0.48 <= elapsed < 0.7, elapsed
 
 
 def test_an_omitted_timeout_bounds_a_silent_handshake():

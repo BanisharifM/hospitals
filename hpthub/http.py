@@ -48,6 +48,8 @@ class PoliteRetry(Retry):
             # urllib3 discards read errors while draining a response before retrying.
             wait = self.get_retry_after(response) if response is not None and self.respect_retry_after_header else None
             if time.monotonic() + (wait or self.get_backoff_time()) >= deadline:
+                if response is not None and response.status == 429:
+                    raise MaxRetryError(response._pool, response.geturl(), ResponseError("too many 429 error responses"))
                 raise requests.exceptions.ReadTimeout("timed out before retry")
         super().sleep(response)
 
@@ -175,6 +177,17 @@ def _configure_pools(manager):
                             self.timeout = _cap_timeout(self.timeout, left)
                         return super().connect()
 
+                    def _new_conn(self):
+                        sock = super()._new_conn()
+                        deadline = _deadline.get()
+                        if deadline is not None:
+                            left = deadline - time.monotonic()
+                            if left <= 0:
+                                sock.close()
+                                raise requests.exceptions.ReadTimeout("timed out after connecting")
+                            sock.settimeout(_cap_timeout(sock.gettimeout(), left))
+                        return sock
+
             pools[scheme] = DeadlinePool
     manager.pool_classes_by_scheme = pools
     return manager
@@ -225,6 +238,7 @@ def get_within(sess: requests.Session, url: str, *, started: float, max_seconds:
     Enforcing the same deadline on transport reads, including headers, requires the crawl session returned by ``session()``.
     The transport deadline does not discard body bytes already buffered with the headers.
     DNS resolution is outside the socket timeout and can outlast the deadline.
+    Supply ``timeout`` as a number or a (connect, read) tuple of numbers (or ``None``), not a ``urllib3.util.Timeout`` object.
     The caller closes the response. Raises ReadTimeout when the time is up unless a refusal is already known,
     and TooManyRedirects past ``max_redirects``."""
     deadline = started + max_seconds
@@ -245,8 +259,8 @@ def get_within(sess: requests.Session, url: str, *, started: float, max_seconds:
             r.close()
             url = urljoin(url, r.headers["Location"])
         raise requests.exceptions.TooManyRedirects(f"more than {max_redirects} redirects")
-    except requests.exceptions.RetryError:
-        raise  # the server refused before its response body took the remaining time
+    except (requests.exceptions.RetryError, requests.exceptions.ReadTimeout):
+        raise  # preserve a known refusal or a more specific timeout
     except requests.RequestException as e:
         if time.monotonic() >= deadline:
             raise requests.exceptions.ReadTimeout(f"request timed out after {max_seconds:.0f} s") from e
