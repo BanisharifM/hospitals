@@ -46,8 +46,8 @@ def _date(v: str) -> str:
 def iso_date(v: str) -> str:
     """A price file's last_updated_on as YYYY-MM-DD, or "" when it is not a real date in a format CMS
     allows: YYYY-MM-DD, or for CSV files M/D/YYYY and MM/DD/YYYY (month first). Two-digit years
-    (06-30-26, 4/22/26), impossible dates and other text give "" rather than a guess."""
-    m = re.fullmatch(r"([0-9]{4})-([0-9]{2})-([0-9]{2})|([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", v)
+    (06-30-26, 4/22/26), impossible dates, other text and non-strings give "" rather than a guess."""
+    m = isinstance(v, str) and re.fullmatch(r"([0-9]{4})-([0-9]{2})-([0-9]{2})|([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", v)
     if not m:
         return ""
     y, mo, d = map(int, m.group(1, 2, 3) if m.group(1) else m.group(6, 4, 5))
