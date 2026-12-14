@@ -582,20 +582,33 @@ def unparsable(monkeypatch):
     monkeypatch.setattr(discover.hpttxt, "parse", boom)
 
 
-@pytest.mark.parametrize("slow_answer", [lambda url: http.Fetched(url, url, 404, "text/html", None, "", b"", False),
-                                         lambda url: http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")])
+def slow_pass_requests(seen, url, sess):
+    """What the fake records for a request of the slow pass: the URL, and the retries of the session that made it."""
+    seen.append((url, sess.get_adapter(url).max_retries.total))
+
+
+@pytest.mark.parametrize("slow_answer", [
+    lambda url: http.Fetched(url, url, 404, "text/html", None, "", b"", False),
+    lambda url: http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow"),
+    lambda url: http.Fetched(url, url, 403, "text/html", None, "", b"forbidden", False),
+    lambda url: http.Fetched(url, url, 429, "text/html", None, "", b"", False),
+    lambda url: http.Fetched(url, url, None, "", None, "", b"", False, error="SSLError: certificate verify failed (SSL)"),
+], ids=["404", "timeout", "403", "429", "tls"])
 def test_a_file_the_parser_fails_on_stays_unreadable_when_the_other_host_is_asked_again_in_the_slow_pass(monkeypatch, slow_answer):
     unparsable(monkeypatch)
+    slow_requests = []
 
     def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
         if "//www." in url:
             return http.Fetched(url, url, 200, "text/plain", None, "", b"location-name: A\n", False)
         if timeout[1] >= http.SLOW_READ_TIMEOUT:
+            slow_pass_requests(slow_requests, url, sess)
             return slow_answer(url)
         return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
 
     monkeypatch.setattr(http, "fetch_text", fake_fetch)
     dom, _ = discover.crawl(["a.org"], workers=1)
+    assert slow_requests == [("https://a.org/cms-hpt.txt", 0)]  # the bare host was asked again, by the session without retries
     r = dom.iloc[0]
     assert r["access_issue"] == discover.UNREADABLE and r["parse_issues"].startswith(discover.PARSER_ERROR)
     assert r["http_status"] == 200 and not r["found"]
@@ -604,11 +617,13 @@ def test_a_file_the_parser_fails_on_stays_unreadable_when_the_other_host_is_aske
 def test_the_answer_kept_for_the_slow_pass_is_not_changed_by_a_saved_copy(monkeypatch, tmp_path):
     (tmp_path / "jackson.org.txt").write_bytes(b"location-name: A\nmrf-url: https://a.org/a.csv\n")
     monkeypatch.setattr(discover, "SNAPSHOT_DIR", tmp_path)
+    slow_requests = []
 
     def fake_fetch(sess, url, max_bytes, timeout, max_seconds):
         if "//www." not in url:
             return http.Fetched(url, url, 403, "text/html", None, "", b"forbidden", False)
         if timeout[1] >= http.SLOW_READ_TIMEOUT:
+            slow_pass_requests(slow_requests, url, sess)
             return http.Fetched(url, url, 404, "text/html", None, "", b"", False)
         return http.Fetched(url, url, None, "", None, "", b"", False, error="ReadTimeout: slow")
 
@@ -617,6 +632,7 @@ def test_the_answer_kept_for_the_slow_pass_is_not_changed_by_a_saved_copy(monkey
     assert first["domain"]["source"] == "saved copy" and first["domain"]["http_status"] == 403
     assert [(f.status, f.body) for _, f, _ in first["tried"]] == [(403, b"forbidden"), (None, b"")]  # the kept answers are as fetched
     dom, ent = discover.crawl(["jackson.org"], workers=1)
+    assert slow_requests == [("https://www.jackson.org/cms-hpt.txt", 0)]  # the host that timed out was asked again, without retries
     r = dom.iloc[0]
     assert (r["access_issue"], r["http_status"], r["source"]) == ("refused automated access (HTTP 403)", 403, "saved copy")
     assert len(ent) == 1
@@ -627,3 +643,12 @@ def test_a_retry_after_too_large_for_a_float_is_a_refusal_not_a_crash(monkeypatc
     response = type("R", (), {"status": 503, "headers": {}})()
     with pytest.raises(http.MaxRetryError, match="too many 503 error responses"):
         http.PoliteRetry(total=3).increment("GET", "http://x/", response=response)
+
+
+@pytest.mark.parametrize("wait, shown", [(30.75, "31"), (45, "45"), (10 ** 400, "1" + "0" * 400)])
+def test_the_give_up_message_names_the_wait_rounded_up_so_it_is_always_longer_than_the_limit(monkeypatch, wait, shown):
+    monkeypatch.setattr(http.Retry, "get_retry_after", lambda self, response: wait)
+    response = type("R", (), {"status": 503, "headers": {}})()
+    with pytest.raises(http.MaxRetryError) as e:
+        http.PoliteRetry(total=3).increment("GET", "http://x/", response=response)
+    assert f"Retry-After of {shown} s is longer than the {http.MAX_RETRY_AFTER_SECONDS} s limit" in str(e.value.reason)

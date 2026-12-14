@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -47,7 +48,7 @@ class PoliteRetry(Retry):
             if wait is not None and wait > MAX_RETRY_AFTER_SECONDS:
                 # worded like urllib3's own "too many 429 error responses", so the status still shows in the error
                 reason = ResponseError(f"too many {response.status} error responses "
-                                       f"(Retry-After of {int(wait)} s is longer than the {MAX_RETRY_AFTER_SECONDS} s limit)")
+                                       f"(Retry-After of {math.ceil(wait)} s is longer than the {MAX_RETRY_AFTER_SECONDS} s limit)")
                 raise MaxRetryError(_pool, url, reason)
         return super().increment(method, url, response, error, _pool, _stacktrace)
 
