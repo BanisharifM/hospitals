@@ -15,6 +15,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import idna
 import pandas as pd
 import requests
 import urllib3
@@ -631,54 +632,72 @@ def run_head(path: Path | None = None, workers: int = HEAD_WORKERS) -> Path:
 MAX_HOST_FAILURES = 3  # connection failures in a row before the rest of an origin's links are skipped
 CONNECTION_FAILURES = ("SSLError", "ConnectionError", "ConnectTimeout", "ReadTimeout", "RetryError")  # as mrf_error begins: the host does not answer, or keeps refusing (429, 5xx)
 DEFAULT_PORTS = {"http": 80, "https": 443}
+POOL = re.compile(r"\w+: \w*ConnectionPool\(host='([^']*)', port=(\d+)\)")  # how requests names the server a connection failed on
+
+
+def ascii_host(host: str) -> str:
+    """The host as requests spells it in its errors (Unicode names in punycode); unchanged if it cannot be encoded."""
+    try:
+        return idna.encode(host, uts46=True).decode()
+    except UnicodeError:
+        return host
 
 
 def origin(url: str) -> tuple:
-    """(scheme, host, port) of a link: http:// and https:// on one host can behave differently."""
+    """(scheme, host, port) of a link: http:// and https:// on one host can behave differently.
+    An unreadable port is None, so such a link is checked on its own (and fails on its own)."""
     u = urlsplit(url)
+    scheme = u.scheme.lower()
     try:
-        port = u.port
-    except ValueError:  # an invalid port: the link is still checked (and fails on its own)
+        port = DEFAULT_PORTS.get(scheme) if u.port is None else u.port
+    except ValueError:
         port = None
-    return u.scheme.lower(), (u.hostname or "").lower(), port or DEFAULT_PORTS.get(u.scheme.lower())
+    return scheme, ascii_host((u.hostname or "").lower()), port
 
 
 def by_host(urls: list[str]) -> list[list[str]]:
-    """The links grouped by origin, the origin with the most links first (so the longest queue starts at once)."""
-    groups: dict[tuple, list[str]] = {}
+    """The links grouped by host name, the host with the most links first (so the longest queue starts at once)."""
+    groups: dict[str, list[str]] = {}
     for u in urls:
-        groups.setdefault(origin(u), []).append(u)
+        groups.setdefault(origin(u)[1], []).append(u)
     return sorted(groups.values(), key=len, reverse=True)
 
 
-def check_host(sess, read_sess, urls: list[str]) -> list[dict]:
-    """The links of one origin, checked one after the other (never two at once on the same server).
+def names_origin(error: str, o: tuple) -> bool:
+    """True if a connection error is about origin `o` itself: its pool message names this host and port."""
+    m = POOL.match(error)
+    return bool(m) and (ascii_host(m[1].lower()), int(m[2])) == o[1:]
 
-    After MAX_HOST_FAILURES connection failures, timeouts or refusals (429, 5xx) in a row the rest are not tried: a server whose certificate fails
-    or that does not answer will not answer the next link either (apps.para-hcfs.com has about 300 links that all fail the
-    same TLS check). Only a failure that names this origin's host counts: a link that redirects to another host and fails there says nothing
-    about this one. A success, or any answer from the server, starts the count again."""
-    named = f"host='{origin(urls[0])[1]}'"
-    out, failures, last = [], 0, ""
+
+def check_host(sess, read_sess, urls: list[str]) -> list[dict]:
+    """The links of one host name, checked one after the other (never two at once on the same server).
+
+    After MAX_HOST_FAILURES connection failures, timeouts or refusals (429, 5xx) in a row the rest of that origin
+    (scheme and port) are not tried: a server whose certificate fails or that does not answer will not answer the next
+    link either (apps.para-hcfs.com has about 300 links that all fail the same TLS check), while its other origin may work.
+    Only a failure that names this origin's host and port counts: a link that redirects elsewhere and fails there says
+    nothing about this one. A success, or any answer from the server, starts the count again."""
+    out, failures, last = [], Counter(), {}
     for u in urls:
-        if failures >= MAX_HOST_FAILURES:
+        o = origin(u)
+        if failures[o] >= MAX_HOST_FAILURES:
             out.append({"mrf_url": u, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
                         "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
-                        "mrf_error": f"not tried, {failures} links of this website failed to connect: {last}"[:200],
+                        "mrf_error": f"not tried, {failures[o]} links of this website failed to connect: {last[o]}"[:200],
                         "mrf_check_method": ""})
             continue
         rec = head_mrf(sess, u, read_sess)
         error = rec.get("mrf_error") or ""
-        if error.startswith(CONNECTION_FAILURES) and named in error.lower():
-            failures, last = failures + 1, error[:120]
+        if error.startswith(CONNECTION_FAILURES) and names_origin(error, o):
+            failures[o], last[o] = failures[o] + 1, error[:120]
         else:
-            failures = 0
+            failures[o] = 0
         out.append(rec)
     return out
 
 
 def head_all(urls: list[str], workers: int = HEAD_WORKERS) -> pd.DataFrame:
-    """Step 2: one worker per website at a time, up to ``workers`` websites at once."""
+    """Step 2: one worker per host name at a time, up to ``workers`` hosts at once."""
     sess = http.session()
     read_sess = http.session(retries=0, max_redirects=HEADER_MAX_REDIRECTS)
     groups = by_host(urls)

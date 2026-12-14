@@ -29,10 +29,20 @@ def test_links_are_grouped_by_website_longest_queue_first():
     assert sorted(u for g in groups for u in g) == sorted(urls)
 
 
-def test_links_are_grouped_by_origin_not_by_host_name():
-    urls = ["http://a.org/1", "https://a.org/1", "https://a.org:8443/1", "https://a.org/2", "https://a.org:443/3", "http://a.org:80/2"]
+def test_all_origins_of_one_host_name_are_one_group():
+    urls = ["http://a.org/1", "https://a.org/1", "https://a.org:8443/1", "https://A.org/2", "http://b.org/1"]
     groups = discover.by_host(urls)
-    assert sorted(groups) == sorted([["https://a.org/1", "https://a.org/2", "https://a.org:443/3"], ["http://a.org/1", "http://a.org:80/2"], ["https://a.org:8443/1"]])
+    assert groups == [["http://a.org/1", "https://a.org/1", "https://a.org:8443/1", "https://A.org/2"], ["http://b.org/1"]]
+
+
+def test_origins_tell_default_and_explicit_ports_apart_from_other_ports_and_invalid_ones():
+    o = discover.origin
+    assert o("https://a.org/1") == o("https://A.org:443/2") != o("https://a.org:8443/1") != o("http://a.org/1") == o("http://a.org:80/")
+    assert len({o("https://a.org/1"), o("https://a.org:0/1"), o("https://a.org:abc/1")}) == 3
+
+
+def test_the_unicode_and_punycode_spelling_of_a_host_are_one_origin():
+    assert discover.origin("https://b\u00fccher-nx.example/1") == discover.origin("https://xn--bcher-nx-65a.example/2")
 
 
 def test_a_link_with_an_invalid_port_is_still_checked():
@@ -71,7 +81,12 @@ def test_failures_that_are_not_in_a_row_do_not_stop_the_website(monkeypatch):
     assert calls == urls
 
 
-@pytest.mark.parametrize("error", [""])
+@pytest.mark.parametrize("error", [
+    "",
+    "InvalidURL: HTTPSConnectionPool(host='slowish.org', port=443): Invalid URL",
+    "ChunkedEncodingError: HTTPSConnectionPool(host='slowish.org', port=443): Connection broken",
+    "TooManyRedirects: HTTPSConnectionPool(host='slowish.org', port=443): Exceeded 10 redirects.",
+])
 def test_only_failures_to_connect_or_answer_count_toward_stopping(monkeypatch, error):
     urls = [f"https://slowish.org/{i}" for i in range(8)]
     _, calls = run(monkeypatch, {u: error for u in urls}, urls)
@@ -90,10 +105,17 @@ def test_a_website_that_keeps_rate_limiting_is_asked_three_times(monkeypatch):
     assert calls == urls[:discover.MAX_HOST_FAILURES]
 
 
-def test_an_error_that_does_not_name_a_host_does_not_count(monkeypatch):
-    urls = [f"https://loop.org/{i}" for i in range(9)]  # "Exceeded 10 redirects" does not say which website kept redirecting
-    _, calls = run(monkeypatch, {u: "TooManyRedirects: Exceeded 10 redirects." for u in urls}, urls)
+@pytest.mark.parametrize("error", ["ReadTimeout: timed out", "SSLError: certificate verify failed", "ConnectionError: Connection aborted."])
+def test_an_error_that_does_not_name_a_host_does_not_count(monkeypatch, error):
+    urls = [f"https://loop.org/{i}" for i in range(9)]
+    _, calls = run(monkeypatch, {u: error for u in urls}, urls)
     assert calls == urls
+
+
+def test_an_error_that_names_the_host_counts(monkeypatch):
+    urls = [f"https://loop.org/{i}" for i in range(9)]
+    _, calls = run(monkeypatch, {u: failure(u, "ReadTimeout") for u in urls}, urls)
+    assert calls == urls[:discover.MAX_HOST_FAILURES]
 
 
 def test_a_connection_error_followed_by_a_good_answer_starts_the_count_again(monkeypatch):
@@ -118,6 +140,67 @@ def test_links_that_fail_on_another_host_after_a_redirect_do_not_stop_the_wrappe
     df, calls = run(monkeypatch, outcomes, wrapper)
     assert calls == wrapper
     assert not df["mrf_error"].str.startswith("not tried").any()
+
+
+def test_a_unicode_host_name_that_cannot_be_reached_is_asked_three_times(monkeypatch):
+    urls = [f"https://b\u00fccher-nx.example/{i}" for i in range(8)]  # requests names the host in its punycode form
+    err = failure(urls[0], host="xn--bcher-nx-65a.example")
+    _, calls = run(monkeypatch, {u: err for u in urls}, urls)
+    assert calls == urls[:discover.MAX_HOST_FAILURES]
+
+
+def test_a_host_name_that_cannot_be_encoded_never_raises(monkeypatch):
+    urls = [f"https://a..b.org/{i}" for i in range(5)]
+    _, calls = run(monkeypatch, {}, urls)
+    assert calls == urls
+
+
+def test_a_failure_on_another_port_of_the_same_host_does_not_count_against_the_origin_that_works(monkeypatch):
+    urls = [f"https://a.org/{i}" for i in range(6)]
+    outcomes = {u: failure(u).replace("port=443", "port=8443") for u in urls[:4]}  # redirected to a broken port
+    df, calls = run(monkeypatch, outcomes, urls)
+    assert calls == urls
+    assert not df["mrf_error"].str.startswith("not tried").any()
+
+
+def test_a_host_name_written_in_a_links_query_string_is_not_the_failing_host(monkeypatch):
+    urls = [f"https://wrapper.org/x?host='wrapper.org'&n={i}" for i in range(6)]
+    outcomes = {u: f"SSLError: HTTPSConnectionPool(host='cdn.org', port=443): Max retries exceeded with url: /x?host='wrapper.org'" for u in urls[:4]}
+    _, calls = run(monkeypatch, outcomes, urls)
+    assert calls == urls
+
+
+def test_links_with_port_zero_or_an_unreadable_port_are_checked_after_the_default_port_failed(monkeypatch):
+    bad = [f"https://a.org/{i}" for i in range(3)]
+    odd = ["https://a.org:0/4", "https://a.org:abc/5"]
+    _, calls = run(monkeypatch, {u: failure(u) for u in bad}, bad + odd)
+    assert calls == bad + odd
+
+
+def test_an_empty_list_of_links_gives_no_records():
+    assert discover.check_host(None, None, []) == []
+
+
+def test_the_origins_of_one_website_are_checked_one_after_another_and_other_websites_alongside(monkeypatch):
+    lock, active, peak = threading.Lock(), {}, {}
+
+    def fake(sess, url, read_sess=None):
+        host = urlsplit(url).hostname
+        with lock:
+            active[host] = active.get(host, 0) + 1
+            peak[host] = max(peak.get(host, 0), active[host])
+            peak["all"] = max(peak.get("all", 0), sum(active.values()))
+        time.sleep(0.05)
+        with lock:
+            active[host] -= 1
+        return rec(url)
+
+    monkeypatch.setattr(discover, "head_mrf", fake)
+    urls = [f"{s}://{h}{p}/{i}" for h in ("a.org", "b.org", "c.org") for s, p in (("http", ""), ("https", ""), ("https", ":8443")) for i in range(2)]
+    df = discover.head_all(urls, workers=8)
+    assert len(df) == 18
+    assert {peak["a.org"], peak["b.org"], peak["c.org"]} == {1}
+    assert peak["all"] >= 2
 
 
 class Counting(BaseHTTPRequestHandler):
