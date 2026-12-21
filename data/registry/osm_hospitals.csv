@@ -783,6 +783,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 100189,way/507554778,HCA Florida Northwest Hospital,https://www.openstreetmap.org/way/507554778,https://northwestmed.com/,1.0
 100191,way/509483758,HCA Florida - Trinity Hospital,https://www.openstreetmap.org/way/509483758,https://medicalcentertrinity.com/,1.0
 100200,way/315575040,Broward Health Imperial Point,https://www.openstreetmap.org/way/315575040,https://www.browardhealth.org/locations/broward-health-imperial-point,1.0
+100204,way/503130650,HCA North Florida Regional Medical Center,https://www.openstreetmap.org/way/503130650,https://www.hcafloridahealthcare.com/locations/north-florida-hospital,0.888
 100206,way/509717689,HCA Florida - South Tampa Hospital,https://www.openstreetmap.org/way/509717689,https://www.hcafloridahealthcare.com/locations/south-tampa-hospital,1.0
 100209,way/1554664040,HCA Florida Kendall Hospital,https://www.openstreetmap.org/way/1554664040,https://www.hcafloridahealthcare.com/locations/kendall-hospital,1.0
 100211,way/509353288,AdventHealth Dade City,https://www.openstreetmap.org/way/509353288,https://www.adventhealth.com/hospital/adventhealth-dade-city,1.0
@@ -1231,7 +1232,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 150008,way/483314974,Saint Catherine Hospital,https://www.openstreetmap.org/way/483314974,https://www.powershealth.org/locations/s/st-catherine-hospital,1.0
 150009,way/482068474,Norton Clark Hospital,https://www.openstreetmap.org/way/482068474,https://nortonhealthcare.com/location/loc0000191946/,1.0
 150012,way/199113378,St. Joseph Regional Medical Center,https://www.openstreetmap.org/way/199113378,https://www.sjmed.com,1.0
-150015,way/1163009239,Franciscan Health Michigan City,https://www.openstreetmap.org/way/1163009239,https://directory.franciscanhealth.org/location/franciscan-health-michigan-city,1.0
+150015,way/995396768,Franciscan Health Michigan City,https://www.openstreetmap.org/way/995396768,https://www.franciscanhealth.org/location/franciscan-health-michigan-city,1.0
 150017,node/13114593001,Lutheran Hospital,https://www.openstreetmap.org/node/13114593001,https://www.lutheranhealth.net/lutheran-health-network-stellhorn-road,0.752
 150018,way/42681931,Elkhart General Hospital,https://www.openstreetmap.org/way/42681931,https://locations.beaconhealthsystem.org/in/elkhart/elkhart-general-hospital,1.0
 150021,way/483056272,Parkview Regional Medical Center,https://www.openstreetmap.org/way/483056272,https://www.parkview.com/locations/parkview-regional-medical-center,1.0
@@ -1559,7 +1560,6 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 173033,way/454764372,Meadowbrook Rehabilitation Hospital,https://www.openstreetmap.org/way/454764372,https://www.meadowbrookrehab.com/,1.0
 173300,way/452724363,Children's Mercy Hospital Kansas,https://www.openstreetmap.org/way/452724363,https://www.childrensmercy.org/locations/childrens-mercy-kansas/,0.949
 174006,node/358629613,Larned State Hospital,https://www.openstreetmap.org/node/358629613,https://www.kdads.ks.gov/state-hospitals-and-institutions/larned-state-hospital,1.0
-174016,way/42722709,Prairie View,https://www.openstreetmap.org/way/42722709,https://prairieview.org/,1.0
 174020,node/10887862187,Cottonwood Springs,https://www.openstreetmap.org/node/10887862187,https://cottonwoodsprings.com,1.0
 180001,way/1117480731,Saint Elizabeth Fort Thomas,https://www.openstreetmap.org/way/1117480731,https://www.stelizabeth.com/location/details/st-elizabeth-ft-thomas/,0.755
 180002,way/588979242,Whitesburg ARH Hospital,https://www.openstreetmap.org/way/588979242,https://providers.arh.org/location/whitesburg-arh-hospital/loc0000132862,1.0
@@ -2007,7 +2007,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 231311,way/589835786,Deckerville Community Hospital,https://www.openstreetmap.org/way/589835786,https://aspirerhs.org/,1.0
 231312,way/589834678,Sheridan Community Hospital,https://www.openstreetmap.org/way/589834678,https://www.sheridanhospital.com/,1.0
 231313,way/589831106,Harbor Beach Community Hospital,https://www.openstreetmap.org/way/589831106,https://www.hbch.org/,1.0
-231314,way/589825149,Mckenzie Health System,https://www.openstreetmap.org/way/589825149,https://www.mckenziehealth.org/,1.0
+231314,way/790555198,McKenzie Health System,https://www.openstreetmap.org/way/790555198,https://www.mckenziehealth.org/locations/mckenzie-hospital-campus/,1.0
 231315,way/326909610,Beacon Dowagiac,https://www.openstreetmap.org/way/326909610,https://locations.beaconhealthsystem.org/mi/dowagiac/beacon-dowagiac-formerly-borgess-lee-hospital,1.0
 231316,way/333881236,Hills & Dales Healthcare,https://www.openstreetmap.org/way/333881236,https://aspirerhs.org/locations/hills-dales-healthcare/,0.88
 231318,way/589820655,Aspirus Iron River Hospital,https://www.openstreetmap.org/way/589820655,https://locations.aspirus.org/mi/iron-river/1400-west-ice-lake-road/hospitals,0.874
@@ -2043,7 +2043,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 240001,way/460610767,North Memorial Health – Robbinsdale Hospital,https://www.openstreetmap.org/way/460610767,https://northmemorial.com/location/robbinsdale-hospital/,0.775
 240002,way/460197318,Essentia Health Saint Mary's Medical Center,https://www.openstreetmap.org/way/460197318,https://www.essentiahealth.org/stmarysmedicalcenter/find-a-clinic/essentia-healthst-marys-medical-center-duluth-46.aspx,1.0
 240004,relation/20676683,Hennepin County Medical Center,https://www.openstreetmap.org/relation/20676683,https://www.hcmc.org/,1.0
-240006,way/166777230,Olmsted Medical Center Hospital,https://www.openstreetmap.org/way/166777230,https://www.olmmed.org/locations/locations-profile/hospital-ed/,0.949
+240006,way/166777230,Olmsted Medical Center,https://www.openstreetmap.org/way/166777230,https://olmmed.org/locations/locations-profile/hospital-ed/,1.0
 240010,way/74380141,Mayo Clinic Hospital,https://www.openstreetmap.org/way/74380141,https://www.mayoclinic.org/patient-visitor-guide/minnesota/clinic-hospital-buildings/mayo-clinic-hospital-methodist-campus/,0.823
 240014,way/589855935,Northfield Hospital,https://www.openstreetmap.org/way/589855935,https://www.northfieldhospital.org/,1.0
 240018,way/460356191,Mayo Clinic Health System - Red Wing,https://www.openstreetmap.org/way/460356191,https://mayoclinichealthsystem.org/locations/red-wing,0.917
@@ -2265,7 +2265,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 260113,node/4018391878,Missouri Delta Medical Center,https://www.openstreetmap.org/node/4018391878,https://www.missouridelta.com/,1.0
 260119,way/590897563,Poplar Bluff Regional Medical Center,https://www.openstreetmap.org/way/590897563,https://www.poplarbluffregional.com/,1.0
 260137,way/377406755,Freeman Hospital West,https://www.openstreetmap.org/way/377406755,https://www.freemanhealth.com/location/freeman-hospital-west,0.904
-260138,way/497806346,Saint Luke's Hospital of Kansas City,https://www.openstreetmap.org/way/497806346,https://www.saintlukeskc.org/locations/saint-lukes-hospital-kansas-city,0.9
+260138,relation/23131866,Saint Luke's Hospital of Kansas City,https://www.openstreetmap.org/relation/23131866,https://www.saintlukeskc.org/locations/saint-lukes-hospital-kansas-city,0.9
 260142,way/471544687,Fitzgibbon Hospital,https://www.openstreetmap.org/way/471544687,https://www.fitzgibbon.org/,1.0
 260160,node/4018521264,Mercy Hopsital Stoddard,https://www.openstreetmap.org/node/4018521264,https://www.mercy.net/practice/mercy-hospital-stoddard/,0.87
 260162,way/480688810,Barnes-Jewish West County Hospital,https://www.openstreetmap.org/way/480688810,https://www.bjc.org/locations/barnes-jewish-west-county-hospital,1.0
@@ -4299,7 +4299,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 530008,way/444501233,SageWest Health Care - Riverton,https://www.openstreetmap.org/way/444501233,https://www.sagewesthealthcare.com/,0.828
 530012,way/32945397,Banner Wyoming Medical Center,https://www.openstreetmap.org/way/32945397,https://wyomingmedicalcenter.org/,1.0
 530014,way/444344471,Cheyenne Regional Medical Center East,https://www.openstreetmap.org/way/444344471,https://cheyenneregional.org/sites/cheyenne-regional-medical-center-east-campus/,0.803
-530015,way/440804961,Saint John's Medical Center,https://www.openstreetmap.org/way/440804961,https://www.stjohns.health/,0.808
+530015,way/440804961,St. John's Health,https://www.openstreetmap.org/way/440804961,https://www.stjohns.health/,0.808
 530025,way/224226981,Ivinson Memorial Hospital,https://www.openstreetmap.org/way/224226981,https://www.ivinsonhospital.org/,1.0
 530034,way/605274211,Summit Medical Center,https://www.openstreetmap.org/way/605274211,https://summitmedicalcasper.com/,1.0
 53005F,way/308299381,Sheridan VA Medical Center,https://www.openstreetmap.org/way/308299381,https://www.sheridan.va.gov/,1.0
@@ -4396,7 +4396,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 673036,way/1021119336,Select Rehabilitation Hospital - Denton,https://www.openstreetmap.org/way/1021119336,https://www.selectrehabilitationhospital.com/locations-and-tours/select-rehabilitation-hospital-of-denton/,0.988
 673038,node/10917030811,Memorial Hermann Rehabilitation Hospital Katy,https://www.openstreetmap.org/node/10917030811,https://memorialhermann.org/locations/rehabilitation-hospital-katy,1.0
 673045,way/750920061,Mesquite Rehabilitation Institute,https://www.openstreetmap.org/way/750920061,https://msh.ernesthealth.com/,1.0
-673049,node/10917028909,New Braunfels Regional Rehabilitation Hospital,https://www.openstreetmap.org/node/10917028909,https://nbrrh.ernesthealth.com,1.0
+673049,way/1594500441,New Braunfels Regional Rehabilitation Hospital,https://www.openstreetmap.org/way/1594500441,https://nbrrh.ernesthealth.com,1.0
 673053,way/525293847,Corpus Christi Rehabilitation Hospital,https://www.openstreetmap.org/way/525293847,https://ccrh.ernesthealth.com/,1.0
 673056,way/566181991,PAM Rehabilitation Hospital of Victoria,https://www.openstreetmap.org/way/566181991,https://pamhealth.com/hospitals/pam-health-rehabilitation-hospital-of-victoria/,1.0
 673059,node/12055228825,Laredo Rehabilitation Hospital,https://www.openstreetmap.org/node/12055228825,https://lrh.ernesthealth.com/,1.0

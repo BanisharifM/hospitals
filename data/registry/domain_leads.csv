@@ -1968,6 +1968,7 @@ ccn,domains,source
 060119,uchealth.org,wikidata
 060124,commonspirit.org,sutton
 060125,adventhealth.com,osm
+060125,adventhealth.com,wikidata
 060126,bannerhealth.com,osm
 060126,bannerhealth.com,tpafs
 060128,uchealth.org,osm
@@ -2563,6 +2564,7 @@ ccn,domains,source
 100191,hcafloridahealthcare.com stylelabs.cloud,tpafs
 100200,browardhealth.org,osm
 100200,hospitalpriceindex.com,sutton
+100204,hcafloridahealthcare.com,osm
 100204,hcafloridahealthcare.com hcadam.com,sutton
 100204,hcafloridahealthcare.com stylelabs.cloud,tpafs
 100206,hcafloridahealthcare.com,osm
@@ -2721,6 +2723,7 @@ ccn,domains,source
 100307,jaxhealth.com,osm
 100307,ascension.org,sutton
 100307,ascension.org,tpafs
+100307,jaxhealth.com,wikidata
 100313,kaiserpermanente.org ascension.org,sutton
 100313,ascension.org,tpafs
 100314,baptisthealth.net,osm
@@ -2909,6 +2912,7 @@ ccn,domains,source
 103055,encompasshealth.com sitecorecloud.io,sutton
 103064,encompasshealth.com sitecorecloud.io,sutton
 103065,orlando-rehabhospital.com,osm
+103067,ufhealthjax.org,wikidata
 103069,encompasshealth.com sitecorecloud.io,sutton
 103070,encompasshealth.com sitecorecloud.io,sutton
 103300,hopkinsallchildrens.org,osm
@@ -3971,6 +3975,7 @@ ccn,domains,source
 141352,memorial.health,osm
 141352,memorial.health,sutton
 141352,memorial.health,tpafs
+141352,tricare.mil,wikidata
 141353,iroquoismemorial.com,osm
 141353,slicedhealth.io,sutton
 141354,hshsgoodshepherd.org,osm
@@ -13992,7 +13997,7 @@ ccn,domains,source
 670300,methodisthealthsystem.org,tpafs
 670309,texashealthmansfield.org,osm
 670309,texashealthmansfield.org adventhealth.com,sutton
-670309,texashealthmansfield.org,wikidata
+670309,texashealth.org,wikidata
 670310,setexaser.com,tpafs
 670314,24hrer.com patientpop.com,tpafs
 670320,adhealthcare.com,inferred
