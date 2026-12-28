@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from workflow_runs import single_run, workflow_commands
+from workflow_runs import command_words, single_run, workflow_commands
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "push_discovery.sh"
@@ -17,7 +17,8 @@ WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 
 def chooses_theirs(text):
     for _, words, _ in workflow_commands(text):
-        if words[0] != "git":
+        words = command_words(words)
+        if words[:1] != ["git"]:
             continue
         for i, arg in enumerate(words[2:], 2):
             if arg in ("-Xtheirs", "--strategy-option=theirs"):
@@ -36,6 +37,9 @@ def test_no_workflow_resolves_a_rebase_conflict_in_favour_of_the_bot():
     ("git pull --rebase --strategy-option=theirs", True),
     ("git pull --rebase --strategy-option \\\n theirs", True),
     ("git -c rebase.autoStash=true pull --rebase --strategy-option theirs", True),
+    ("if ! git push; then git pull -Xtheirs; fi", True),
+    ("for i in 1 2; do git pull -X theirs; done", True),
+    ("GIT_EDITOR=: git pull -Xtheirs", True),
     ("echo a#b; git pull -Xtheirs", True),
     ("git rebase --strategy-option=ours", False), ("# git pull -X theirs", False),
 ])

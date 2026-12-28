@@ -123,6 +123,15 @@ def commands(run):
         yield before, words, None
 
 
+def command_words(words):
+    for i, word in enumerate(words):
+        if word not in ("if", "then", "else", "elif", "while", "until", "do", "!", "env") and not re.match(
+            r"[A-Za-z_][A-Za-z_0-9]*=", word
+        ):
+            return words[i:]
+    return []
+
+
 def workflow_commands(text):
     return (cmd for steps in job_steps(text) for step in steps for cmd in commands(step.get("run", "")))
 
