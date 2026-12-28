@@ -94,6 +94,10 @@ def test_exempt_eins_rejects_one_missing_region(monkeypatch, existing):
 
 def test_fac_audits_rejects_one_missing_batch(monkeypatch, existing):
     ns = load(monkeypatch, "fac_audits.py", existing)
+    data = existing.parent / "data"
+    data.mkdir()
+    (data / "ccn_ein.csv").write_text("ein\n" + "".join(f"{123456789 + i}\n" for i in range(61)))
+    monkeypatch.setitem(ns["main"].__globals__, "ROOT", existing.parent)
     replies = iter([response(b'[{"auditee_ein":"123456789","audit_year":2024,"report_id":"A","auditee_name":"B"}]'),
                     response(b"", 503)])
     monkeypatch.setattr(requests.Session, "get", lambda *a, **kw: next(replies, response(b"[]")))
