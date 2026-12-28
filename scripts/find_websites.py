@@ -41,7 +41,7 @@ import pandas as pd  # noqa: E402
 
 from hpthub import http, hpttxt  # noqa: E402
 from hpthub.discover import _STOP, _norm_name, _tokens, clean_location, hospital_score  # noqa: E402
-from hpthub.registry import REG_DIR, ROOT, is_vendor_host  # noqa: E402
+from hpthub.registry import REG_DIR, ROOT, is_vendor_host, merge_leads  # noqa: E402
 
 DISC = ROOT / "data" / "discovery"
 STATES = {"AL": "alabama", "AK": "alaska", "AZ": "arizona", "AR": "arkansas", "CA": "california", "CO": "colorado",
@@ -297,15 +297,7 @@ def main():
         for c in sorted(rows_ev):
             w.writerow(rows_ev[c])
     p = REG_DIR / "domain_leads.csv"
-    with p.open(newline="") as f:
-        rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
-    for c, r in found.items():
-        rows[(c, "inferred")] = {"ccn": c, "domains": r["domain"], "source": "inferred"}
-    with p.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["ccn", "domains", "source"])
-        w.writeheader()
-        for k in sorted(rows):
-            w.writerow(rows[k])
+    merge_leads(p, "inferred", {ccn: r["domain"] for ccn, r in found.items()})
     print(f"{len(found)} inferred leads -> {p}, evidence -> {ev}", flush=True)
 
 

@@ -127,3 +127,16 @@ run_then_exit(main)
     result = __import__("subprocess").run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
     assert result.returncode == expected
     assert time.monotonic() - started < 15
+
+
+def test_first_inferred_website_creates_leads(monkeypatch, tmp_path):
+    f = find_websites
+    monkeypatch.setattr(f, "REG_DIR", tmp_path)
+    monkeypatch.setattr(f, "ROOT", tmp_path)
+    monkeypatch.setattr(f.sys, "argv", ["finder"])
+    monkeypatch.setattr(f, "cross_matches", lambda targets: {})
+    monkeypatch.setattr(f, "check", lambda *args: dict(domain="valley.org", method="test", evidence="fixture"))
+    (tmp_path / "hospitals.csv").write_text("ccn,name,city,state,domains,hpt_exempt\n000001,Valley,Salem,OR,,False\n")
+    f.main()
+    assert (tmp_path / "domain_leads.csv").read_text().splitlines() == [
+        "ccn,domains,source", "000001,valley.org,inferred"]

@@ -363,6 +363,30 @@ def build(cms_dir: Path = CMS_DIR, min_beds: int = 0, acute_only: bool = False) 
     return df.reset_index(drop=True)
 
 
+def merge_leads(path: Path, source: str, leads: dict[str, str]) -> None:
+    fields = ["ccn", "domains", "source"]
+    rows = {}
+    try:
+        existing = path.open(newline="")
+    except FileNotFoundError:
+        pass
+    else:
+        with existing:
+            reader = csv.DictReader(existing, strict=True)
+            if sorted(reader.fieldnames or []) != sorted(fields):
+                raise ValueError(f"Unexpected columns in {path}: {reader.fieldnames}")
+            for row in reader:
+                if None in row or None in row.values():
+                    raise ValueError(f"Unexpected column count in {path} at line {reader.line_num}")
+                rows[row["ccn"], row["source"]] = row
+    for ccn, domains in leads.items():
+        rows[ccn, source] = {"ccn": ccn, "domains": domains, "source": source}
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows[key] for key in sorted(rows))
+
+
 def load_leads() -> dict[str, tuple[str, str]]:
     """Candidate domains from existing open datasets (see scripts/import_domain_leads.py)."""
     p = REG_DIR / "domain_leads.csv"

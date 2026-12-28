@@ -38,7 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from hpthub.guard import check_not_smaller  # noqa: E402
-from hpthub.registry import REG_DIR, candidate_hosts, base_domain  # noqa: E402
+from hpthub.registry import REG_DIR, candidate_hosts, base_domain, merge_leads  # noqa: E402
 
 
 def tpafs(path: str) -> dict[str, str]:
@@ -298,17 +298,7 @@ def main():
     path = sys.argv[2] if len(sys.argv) > 2 else ""
     leads = {"tpafs": tpafs, "sutton": sutton, "wikidata": wikidata, "osm": osm}[src](path)
     p = REG_DIR / "domain_leads.csv"
-    rows = {}
-    if p.exists():
-        with p.open(newline="") as f:
-            rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
-    for ccn, doms in leads.items():
-        rows[(ccn, src)] = {"ccn": ccn, "domains": doms, "source": src}
-    with p.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["ccn", "domains", "source"])
-        w.writeheader()
-        for k in sorted(rows):
-            w.writerow(rows[k])
+    merge_leads(p, src, leads)
     print(f"{len(leads)} {src} leads -> {p}")
 
 
