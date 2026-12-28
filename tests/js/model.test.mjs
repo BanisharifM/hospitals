@@ -151,13 +151,14 @@ test("each CSV row keeps the website and cms-hpt.txt that listed its own price f
 });
 
 test("words like constructor in data never reach Object.prototype", () => {
-  const before = Reflect.ownKeys(Object.prototype);
-  const [h] = build([row({ name: "CONSTRUCTOR HOSPITAL", location_name: "Constructor Hospital", facility_type: "constructor", state: "ZZ", ein: "__proto__" })]);
+  const before = Object.getOwnPropertyDescriptors(Object.prototype);
+  const [h] = build([row({ name: "CONSTRUCTOR HOSPITAL", location_name: "Constructor Campus", facility_type: "constructor", state: "ZZ", ein: "__proto__" })]);
   assert.equal(h.name, "Constructor Hospital");
   assert.equal(h.typeLabel, "constructor");
   assert.equal(summarize([h]).states.ZZ.name, "ZZ");
   assert.equal(einLink("constructor", h, ownerLists({})).title, "Not a tax-exempt organization");
-  assert.deepEqual(Reflect.ownKeys(Object.prototype), before);
+  assert.deepEqual(Object.getOwnPropertyDescriptors(Object.prototype), before);
+  assert.equal(Object.constructor.Constructor, undefined);
 });
 
 test("a hospital's Form 990 filer and OpenStreetMap and Wikidata ids are kept only in valid form", () => {
