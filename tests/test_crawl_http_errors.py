@@ -66,3 +66,32 @@ def test_failed_worker_preserves_other_sites(monkeypatch):
     bad = rows.loc["bad.invalid"]
     assert not bad.found and bad.n_entries == 0 and bad.error == "RuntimeError"
     assert bad.access_issue and "private message" not in bad.to_string()
+
+
+def test_failed_worker_recovers_saved_entries(monkeypatch, tmp_path):
+    domain = "saved.invalid"
+    body = b"location-name: Saved Hospital\nmrf-url: https://saved.invalid/prices.csv\n"
+    (tmp_path / f"{domain}.txt").write_bytes(body)
+    monkeypatch.setattr(discover, "SNAPSHOT_DIR", tmp_path)
+    monkeypatch.setattr(discover, "fetch_domain", Mock(side_effect=RuntimeError("private message")))
+
+    domains, entries = discover.crawl([domain])
+
+    row = domains.iloc[0]
+    assert row.found and row.source == "saved copy"
+    assert row.url == f"snapshot:{domain}.txt" and row.bytes == len(body)
+    assert row.access_issue == "website check failed" and row.error == "RuntimeError"
+    assert row.n_entries == 1 and entries.domain.tolist() == [domain]
+    assert entries.location_name.tolist() == ["Saved Hospital"]
+
+
+def test_unreadable_saved_copy_does_not_end_crawl(monkeypatch, tmp_path):
+    (tmp_path / "bad.invalid.txt").mkdir()
+    monkeypatch.setattr(discover, "SNAPSHOT_DIR", tmp_path)
+    monkeypatch.setattr(discover, "fetch_domain", Mock(side_effect=RuntimeError("private message")))
+
+    domains, entries = discover.crawl(["bad.invalid"])
+
+    row = domains.iloc[0]
+    assert not row.found and entries.empty
+    assert row.error == "RuntimeError; saved copy: IsADirectoryError"
