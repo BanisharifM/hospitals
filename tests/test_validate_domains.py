@@ -84,9 +84,10 @@ def test_a_ccn_that_is_not_6_characters_with_a_state_prefix_is_invalid(ccn):
 
 def test_a_ccn_with_and_without_its_leading_zero_is_a_duplicate():
     rows = [{"ccn": "50438", "domains": "a.org", "source": "manual"}, {"ccn": "050438", "domains": "b.org", "source": "manual"}]
-    errors, _ = validate_domains(rows, [{"ccn": "050438"}])
+    errors, warnings = validate_domains(rows, [{"ccn": "050438"}])
     assert "Duplicate CCN: 050438" in errors
     assert "Invalid CCN: 50438" in errors
+    assert warnings == []
 
 
 def test_every_ccn_in_the_registry_files_has_a_valid_shape():

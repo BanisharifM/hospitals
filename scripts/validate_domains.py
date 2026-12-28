@@ -35,7 +35,7 @@ def validate_domains(domains, hospitals):
         if not row["domains"].strip():
             errors.append(f"Missing domain: {ccn}")
 
-        if ccn not in valid_ccns:
+        if ccn.strip().upper().zfill(6) not in valid_ccns:
             warnings.append(f"CCN not in hospital registry: {ccn}")
 
         if not row["source"].strip():
