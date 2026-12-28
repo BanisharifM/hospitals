@@ -49,10 +49,17 @@ export function createMap({ svg, box, tip, states, onSelect }) {
   const hide = () => tip.classList.remove("on");
   let current = { metric: "pct", stats: {}, selected: "" };
 
+  let lastStats, lastSelected;
+
   function show(e, abbr) {
     const s = current.stats[abbr];
     if (!s) return;
-    tip.innerHTML = tipHtml(s, abbr === current.selected);
+    const selected = abbr === current.selected;
+    if (s !== lastStats || selected !== lastSelected) {
+      tip.innerHTML = tipHtml(s, selected);
+      lastStats = s;
+      lastSelected = selected;
+    }
     tip.classList.add("on");
     const r = box.getBoundingClientRect();
     const at = e.clientX !== undefined && e.clientX !== 0 ? e : { clientX: r.left + r.width / 2, clientY: r.top + r.height / 3 };
