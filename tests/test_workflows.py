@@ -39,6 +39,6 @@ def test_failed_transfer_never_reports_a_previous_body(tmp_path, workflow, step,
     result = subprocess.run(["bash", "-e", "-c", prelude + script], cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode == 0
     assert "Previous" not in result.stdout
-    assert "failed" in result.stdout.lower()
+    assert "Request failed:" in result.stdout
     assert "Partial" not in result.stdout
     assert "stale output" not in result.stderr + result.stdout
