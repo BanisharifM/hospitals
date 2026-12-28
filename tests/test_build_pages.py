@@ -49,6 +49,17 @@ def test_fetch_updates_cached_prod(checkout, rollback):
     assert (repo / "_site/index.html").read_text() == ("promoted" if rollback else "latest")
 
 
+def test_retry_after_interrupted_prod_build(checkout):
+    repo, remote = checkout
+    git(repo, "--git-dir", str(remote), "branch", "prod", "main")
+    # An interrupted build left its detached checkout behind.
+    git(repo, "worktree", "add", "--detach", "_prod", "HEAD")
+    result = build(repo)
+    assert result.returncode == 0, result.stderr
+    assert (repo / "_site/index.html").read_text() == "promoted"
+    assert not (repo / "_prod").exists()
+
+
 @pytest.mark.parametrize("has_prod", [False, True])
 def test_stable_index_comes_from_prod_when_present(checkout, has_prod):
     repo, remote = checkout
