@@ -45,7 +45,14 @@ test("map descriptions apply to both metric selections", () => {
 });
 
 
-test("summaries do not report a rate when no hospital is covered", async () => {
+test("summaries do not report a rate when no hospital is covered", async (t) => {
+  for (const key of ["document", "history", "location", "fetch"]) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else delete globalThis[key];
+    });
+  }
   const nodes = new Map();
   function element(selector) {
     if (!nodes.has(selector)) nodes.set(selector, { querySelector: element, querySelectorAll: () => [],
