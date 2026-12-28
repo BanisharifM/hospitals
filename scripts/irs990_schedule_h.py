@@ -43,7 +43,7 @@ def read_return(data):
     if header is None or form is None:
         raise ValueError("missing Form 990 or header")
     ein = header.findtext("{*}Filer/{*}EIN", "").strip()
-    period = dt.date.fromisoformat(header.findtext("{*}TaxPeriodEndDt", ""))
+    period = dt.date.fromisoformat(header.findtext("{*}TaxPeriodEndDt", "").strip())
     if not re.fullmatch(r"[0-9]{9}", ein):
         raise ValueError("invalid filer EIN")
     filer = header.findtext("{*}Filer//{*}BusinessNameLine1Txt", "").strip()

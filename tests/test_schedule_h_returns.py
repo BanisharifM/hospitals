@@ -16,6 +16,7 @@ def filing(period, name, amended=False):
 
 
 @pytest.mark.parametrize('later,date,expected', [
+    (filing(' 2025-12-31 ', 'Latest'), '', ['Latest']),
     (filing('2025-12-31', ''), '', []),
     (filing('2025-12-31', '')[:-10], '', ['Original']),
     (filing('2024-12-31', 'Correction', True), '', ['Correction']),
