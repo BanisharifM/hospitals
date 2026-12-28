@@ -25,7 +25,10 @@ class FakeSparqlResp:
         pass
 
     def json(self):
-        return {"results": {"bindings": []}}
+        return {"results": {"bindings": [{
+            "h": {"value": "http://www.wikidata.org/entity/Q1"}, "hLabel": {"value": "Example Hospital"},
+            "site": {"value": "https://example.org"}, "zip": {"value": "62701"},
+        }]}}
 
 
 class FakeOverpassResp:
@@ -33,7 +36,9 @@ class FakeOverpassResp:
         pass
 
     def json(self):
-        return {"elements": []}
+        return {"elements": [{"type": "way", "id": 1, "tags": {
+            "name": "Example Hospital", "website": "https://example.org", "addr:postcode": "62701",
+        }}]}
 
 
 @pytest.fixture(autouse=True)
@@ -48,11 +53,10 @@ def test_wikidata_keeps_the_file_when_the_new_match_is_much_smaller(monkeypatch,
 
     ns = runpy.run_path(str(SCRIPT), run_name="loaded_for_test")
     ns["wikidata"].__globals__["REG_DIR"] = tmp_path
-    ns["wikidata"].__globals__["match_wikidata"] = lambda *a, **k: {}
     monkeypatch.setattr(requests, "get", lambda *a, **k: FakeSparqlResp())
-    monkeypatch.setattr("hpthub.registry.load_cms", lambda: FAKE_CMS)
+    monkeypatch.setattr("hpthub.registry.load_cms", lambda: FAKE_CMS.copy())
 
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit, match=r"wikidata_hospitals\.csv: this run found 1 rows but the committed file has 100\."):
         ns["wikidata"]()
     assert existing.read_text() == "ccn,wikidata_id\n" + "".join(f"{i:06d},Q{i}\n" for i in range(EXISTING_ROWS))
 
@@ -66,8 +70,8 @@ def test_osm_keeps_the_file_when_the_new_match_is_much_smaller(monkeypatch, tmp_
     ns["osm"].__globals__["REG_DIR"] = tmp_path
     ns["osm"].__globals__["zip_centroids"] = lambda: {}
     monkeypatch.setattr(requests, "post", lambda *a, **k: FakeOverpassResp())
-    monkeypatch.setattr("hpthub.registry.load_cms", lambda: FAKE_CMS)
+    monkeypatch.setattr("hpthub.registry.load_cms", lambda: FAKE_CMS.copy())
 
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit, match=r"osm_hospitals\.csv: this run found 1 rows but the committed file has 100\."):
         ns["osm"]()
     assert existing.read_text() == "ccn,osm_id\n" + "".join(f"{i:06d},way/{i}\n" for i in range(EXISTING_ROWS))
