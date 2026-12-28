@@ -34,6 +34,7 @@ def test_no_workflow_resolves_a_rebase_conflict_in_favour_of_the_bot():
 
 @pytest.mark.parametrize("command,bad", [
     ("git pull --rebase -Xtheirs", True), ("git rebase -X theirs", True),
+    ("git pull 2>&1 -Xtheirs", True),
     ("git pull --rebase --strategy-option=theirs", True),
     ("git pull --rebase --strategy-option \\\n theirs", True),
     ("git -c rebase.autoStash=true pull --rebase --strategy-option theirs", True),

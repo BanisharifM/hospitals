@@ -47,6 +47,7 @@ def test_no_commit_step_swallows_failure():
     ("if clean; then :; else git commit || exit 0; fi", True),
     ("GIT_AUTHOR_NAME=bot git commit || true", True),
     ("git commit -m fix#1 || true", True),
+    ("git commit -q &>/dev/null || true", True),
     ('git commit -m "line 1\nline 2" || true', True),
     ("git commit || { echo skipped; exit 0; }", True),
     ("git commit || (exit 0)", True),

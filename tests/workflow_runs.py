@@ -61,7 +61,7 @@ def job_steps(text):
 # Keep a shell word intact across quotes and newlines. A comment can start only
 # at a token boundary, not in the unquoted part of a word such as fix#1.
 TOKEN = re.compile(
-    r"[ \t\r]+|\#[^\n]*|\n|&&|\|\||[;&|]|\(\)|[()]|<<<|<<-?|[<>]|"
+    r"[ \t\r]+|\#[^\n]*|\n|&&|\|\||>&|&>|[;&|]|\(\)|[()]|<<<|<<-?|[<>]|"
     r'''(?:[^\s;&|()<>"'\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+''',
     re.S,
 )
