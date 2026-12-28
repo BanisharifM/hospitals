@@ -52,7 +52,7 @@ def test_wikidata_keeps_the_file_when_the_new_match_is_much_smaller(monkeypatch,
     ns = runpy.run_path(str(SCRIPT), run_name="loaded_for_test")
     ns["wikidata"].__globals__["REG_DIR"] = tmp_path
     ns["wikidata"].__globals__["match_wikidata"] = lambda *a, **k: {}
-    monkeypatch.setattr(requests, "get", lambda *a, **k: FakeSparqlResp())
+    monkeypatch.setattr(requests.Session, "get", lambda *a, **k: FakeSparqlResp())
     monkeypatch.setattr("hpthub.registry.load_cms", lambda: FAKE_CMS)
 
     with pytest.raises(SystemExit):
@@ -68,7 +68,7 @@ def test_osm_keeps_the_file_when_the_new_match_is_much_smaller(monkeypatch, tmp_
     ns = runpy.run_path(str(SCRIPT), run_name="loaded_for_test")
     ns["osm"].__globals__["REG_DIR"] = tmp_path
     ns["osm"].__globals__["zip_centroids"] = lambda: {}
-    monkeypatch.setattr(requests, "post", lambda *a, **k: FakeOverpassResp())
+    monkeypatch.setattr(requests.Session, "post", lambda *a, **k: FakeOverpassResp())
     monkeypatch.setattr("hpthub.registry.load_cms", lambda: FAKE_CMS)
 
     with pytest.raises(SystemExit):
@@ -92,11 +92,11 @@ def test_refresh_replaces_only_leads_for_the_matched_source(monkeypatch, tmp_pat
     if src == "osm":
         tags = {"name": "Example Hospital", "addr:postcode": "62701", "website": website}
         element = {"id": 1, "type": "way", "tags": tags}
-        monkeypatch.setattr("requests.post", lambda *a, **kw: Mock(json=lambda: {"elements": [element]}))
+        monkeypatch.setattr("requests.Session.post", lambda *a, **kw: Mock(json=lambda: {"elements": [element]}))
     else:
         binding = {"h": {"value": "Q1"}, "hLabel": {"value": "Example Hospital"},
                    "zip": {"value": "62701"}, "site": {"value": website}}
-        monkeypatch.setattr("requests.get", lambda *a, **kw: Mock(json=lambda: {"results": {"bindings": [binding]}}))
+        monkeypatch.setattr("requests.Session.get", lambda *a, **kw: Mock(json=lambda: {"results": {"bindings": [binding]}}))
 
     importer.main()
 

@@ -38,6 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from hpthub.guard import check_not_smaller  # noqa: E402
+from hpthub.http import session  # noqa: E402
 from hpthub.registry import REG_DIR, candidate_hosts, base_domain  # noqa: E402
 
 
@@ -141,15 +142,13 @@ def match_wikidata(items, cms, name_score) -> dict[str, tuple[float, dict, list[
 
 
 def wikidata(_path: str = "") -> dict[str, str]:
-    import requests
     from hpthub.discover import name_score
     from hpthub.registry import load_cms
 
-    r = requests.get("https://query.wikidata.org/sparql",
-                     params={"query": WIKIDATA_SPARQL, "format": "json"},
-                     headers={"User-Agent": "hpt-hub/0.1 (open hospital price transparency research; "
-                                            "+https://github.com/Moqri-Lab/hospitals)",
-                              "Accept": "application/sparql-results+json"}, timeout=300)
+    with session() as s:
+        r = s.get("https://query.wikidata.org/sparql",
+                  params={"query": WIKIDATA_SPARQL, "format": "json"},
+                  headers={"Accept": "application/sparql-results+json"}, timeout=300)
     r.raise_for_status()
     items: dict[str, dict] = {}
     for b in r.json()["results"]["bindings"]:
@@ -190,14 +189,13 @@ out center tags;"""
 OVERPASS_ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
                       "https://overpass.private.coffee/api/interpreter")
 ZCTA_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"
-UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research; +https://github.com/Moqri-Lab/hospitals)"}
 
 
 def zip_centroids() -> dict[str, tuple[float, float]]:
     import io
     import zipfile
-    import requests
-    r = requests.get(ZCTA_URL, headers=UA, timeout=300)
+    with session() as s:
+        r = s.get(ZCTA_URL, timeout=300)
     r.raise_for_status()
     z = zipfile.ZipFile(io.BytesIO(r.content))
     txt = z.read(z.namelist()[0]).decode("latin-1").splitlines()
@@ -221,7 +219,6 @@ def _km(a, b) -> float:
 
 
 def osm(_path: str = "") -> dict[str, str]:
-    import requests
     from hpthub.discover import name_score
     from hpthub.registry import load_cms
 
@@ -230,7 +227,8 @@ def osm(_path: str = "") -> dict[str, str]:
     for attempt in range(3):
         for ep in OVERPASS_ENDPOINTS:
             try:
-                r = requests.post(ep, data={"data": OVERPASS}, headers=UA, timeout=1000)
+                with session(retries=0) as s:
+                    r = s.post(ep, data={"data": OVERPASS}, timeout=1000)
                 r.raise_for_status()
                 els = r.json()["elements"]
                 break
