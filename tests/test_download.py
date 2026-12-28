@@ -460,12 +460,15 @@ def test_shared_file_changed_during_validation_is_not_published(mock_http, tmp_p
     def send(request, **kwargs):
         if mock_http.call_count == 1:
             return response(200, b'one', {'ETag': '"1"'})
+        (tmp_path / (download.hashlib.sha256(url.encode()).hexdigest() + '.etag')).write_text('"stale"')
         next(tmp_path.glob('000001_*.csv')).write_bytes(b'bad')
         return response(304, b'', {'ETag': '"1"'})
     mock_http.side_effect = send
     with pytest.raises(SystemExit):
         cli.main(['download', '--ccn', '000001', '000002', '--out', str(tmp_path)])
     assert not list(tmp_path.glob('000002_*.csv'))
+    assert not list(tmp_path.glob('*.part'))
+    assert not list(tmp_path.glob('*.etag'))
 
 
 def test_excess_bytes_are_not_a_resumable_prefix(mock_http, tmp_path):
@@ -474,3 +477,15 @@ def test_excess_bytes_are_not_a_resumable_prefix(mock_http, tmp_path):
     with pytest.raises(ValueError, match='size mismatch'):
         download.download_file('https://example.org/a.csv', tmp_path / 'a.csv', {}, 0)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize('headers', [{}, {'ETag': '"1"', 'Vary': 'Accept-Encoding'}])
+def test_unusable_conditional_response_retries_without_validator(mock_http, tmp_path, headers):
+    url = 'https://example.org/prices.csv'
+    shared = {}
+    mock_http.side_effect = [response(200, b'one', {'ETag': '"1"'}),
+                             response(304, b'', headers), response(200, b'two', {})]
+    download.download_file(url, tmp_path / 'first.csv', {}, 0, shared)
+    second = download.download_file(url, tmp_path / 'second.csv', {}, 0, shared)
+    assert second.read_bytes() == b'two'
+    assert [call.args[0].headers.get('If-None-Match') for call in mock_http.call_args_list] == [None, '"1"', None]

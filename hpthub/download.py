@@ -250,11 +250,18 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space, sh
             public = (public and not response.history and not h.get("Set-Cookie") and not h.get("Vary")
                       and not re.search(r"private|no-store", h.get("Cache-Control", ""), re.I))
             etag = h.get("ETag", "")
-            if "html" in h.get("Content-Type", "").lower():
+            encoding = h.get("Content-Encoding", "identity").lower().strip()
+            html = "html" in h.get("Content-Type", "").lower()
+            reuse = (public and prior and status in (200, 304) and headers.get("If-None-Match") == etag
+                     and encoding == "identity" and not html)
+            if status == 304 and "If-None-Match" in headers and not reuse:
+                response.close()
+                return _transfer(url, destination, temporary, etag_file, record, min_free_space, None)
+            if html:
                 raise ValueError("Received HTML instead of an MRF")
 
-            if (public and prior and status in (200, 304) and headers.get("If-None-Match") == etag
-                    and h.get("Content-Encoding", "identity").lower().strip() == "identity"):
+            if reuse:
+                etag_file.unlink(missing_ok=True)
                 temporary.unlink(missing_ok=True)
                 try:
                     temporary.hardlink_to(prior[1])
@@ -269,7 +276,6 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space, sh
                     raise ValueError("Shared download no longer matches its recorded hash")
                 temporary.replace(destination)
                 record["sha256"] = prior[2]
-                etag_file.unlink(missing_ok=True)
                 return destination
 
             content_length = h.get("Content-Length")
@@ -282,8 +288,6 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space, sh
                 etag_file.unlink(missing_ok=True)
                 temporary.unlink(missing_ok=True)
             check_disk_space(destination.parent, required_bytes, min_free_space)
-
-            encoding = h.get("Content-Encoding", "identity").lower().strip()
 
             if encoding != "identity":
                 etag_file.unlink(missing_ok=True)
@@ -317,8 +321,6 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space, sh
 
             with temporary.open(mode) as file:
                 if mode == "wb" and h.get("Accept-Ranges","").lower() == "bytes":
-                    etag = h.get("ETag", "")
-
                     if STRONG_ETAG.fullmatch(etag):
                         etag_file.write_text(etag)
 
