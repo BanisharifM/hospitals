@@ -7610,6 +7610,7 @@ ccn,domains,source
 281342,chihealth.com,tpafs
 281343,westholtmed.org,osm
 281343,westholtmed.org,tpafs
+281344,cherrycountyhospital.org,inferred
 281344,cherrycountyhospital.org,osm
 281345,providencemedical.com,osm
 281345,hospitalpriceindex.com,sutton
@@ -7662,7 +7663,7 @@ ccn,domains,source
 290001,renown.org,sutton
 290001,renown.org,tpafs
 290001,renown.org,wikidata
-290003,sunrisehospital.com,osm
+290003,sunrisehealthinfo.com,osm
 290003,sunrisehealthinfo.com,sutton
 290003,mountainview-hospital.com ehc.com,tpafs
 290005,northvistahospital.com,osm
@@ -13002,6 +13003,7 @@ ccn,domains,source
 500005,virginiamason.org,wikidata
 500007,islandhospital.org,osm
 500007,islandhospital.org,wikidata
+500008,uwmedicine.org,osm
 500008,uwmedicine.org,tpafs
 500008,uwmedicine.org,wikidata
 500011,chifranciscan.org,osm
@@ -14012,6 +14014,7 @@ ccn,domains,source
 670343,bswhealth.com,wikidata
 670345,legenthealth.com google.com,sutton
 670346,baylorfrisco.com,inferred
+670349,sanavate.com,inferred
 670779,crosbytonclinichospital.com,osm
 670780,fallshospital.com,osm
 670780,fallshospital.com slicedhealth.io,sutton

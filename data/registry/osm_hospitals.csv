@@ -221,7 +221,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 040084,way/451649491,Saline Memorial Hospital,https://www.openstreetmap.org/way/451649491,https://www.salinememorial.org/,1.0
 040114,way/451733358,Baptist Health Medical Center - Little Rock,https://www.openstreetmap.org/way/451733358,https://www.baptist-health.com/location/baptist-health-medical-center-little-rock-little-rock,1.0
 040134,way/451733357,Arkansas Heart Hospital,https://www.openstreetmap.org/way/451733357,https://www.arheart.com/,1.0
-040137,way/486708740,CHI St. Vincent North,https://www.openstreetmap.org/way/486708740,https://www.commonspirit.org/find-a-location/chi-st-vincent-north-263,1.0
+040137,way/486708740,CHI Saint Vincent North,https://www.openstreetmap.org/way/486708740,https://www.commonspirit.org/find-a-location/chi-st-vincent-north-263,0.815
 040147,way/451803748,Arkansas Surgical Hospital,https://www.openstreetmap.org/way/451803748,https://arksurgicalhospital.com/,1.0
 040154,way/585987813,Baptist Health Medical Center-Conway,https://www.openstreetmap.org/way/585987813,https://www.baptist-health.org/find-care/location/Baptist-Health-Medical-Center-Conway,1.0
 040156,way/903252955,Baptist Memorial Hospital Crittenden,https://www.openstreetmap.org/way/903252955,https://www.baptistonline.org/locations/crittenden,1.0
@@ -263,7 +263,6 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 042012,node/359024385,Baptist Health Extended Care Hospital,https://www.openstreetmap.org/node/359024385,https://www.baptist-health.com/location/baptist-health-extended-care-hospital,0.901
 043026,node/359024339,Baptist Health Rehabilitation Institute,https://www.openstreetmap.org/node/359024339,https://www.baptist-health.org/find-care/location/baptist-health-rehabilitation-institute-little-rock,1.0
 043028,node/359024346,Encompass Health Rehabilitation Hospital of Fort Smith,https://www.openstreetmap.org/node/359024346,https://www.encompasshealth.com/locations/fort-smith-rehab,0.81
-043031,node/359024378,CHI St. Vincent Rehabilitation Hospital - North,https://www.openstreetmap.org/node/359024378,https://www.chistvincent.com/our-clinics/chi-st-vincent-rehabilitation-hospital,0.78
 043033,way/768889682,Conway Regional Rehabilitation Hospital,https://www.openstreetmap.org/way/768889682,https://www.conwayregional.org/locations/conway-regional-rehabilitation-hospital,1.0
 043034,node/10863819339,Southeast Rehabilitation Hospital,https://www.openstreetmap.org/node/10863819339,https://atrp.ar.gov/places/southeast-rehabilitation-hospital,1.0
 043300,way/451768409,Arkansas Children's Hospital,https://www.openstreetmap.org/way/451768409,https://www.archildrens.org/,1.0
@@ -936,7 +935,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 110101,node/10834449230,Southwell Medical,https://www.openstreetmap.org/node/10834449230,https://mysouthwell.com/southwell-medical-adel,1.0
 110104,way/492646285,Crisp Regional Hospital,https://www.openstreetmap.org/way/492646285,https://www.crispregional.org/,1.0
 110105,way/31501627,Colquitt Regional Medical Center,https://www.openstreetmap.org/way/31501627,https://colquittregional.com/,1.0
-110107,way/170561346,Atrium Health Navicent Medical Center,https://www.openstreetmap.org/way/170561346,https://www.navicenthealth.org/,0.985
+110107,way/1557351444,Atrium Health Navicent Medical Center,https://www.openstreetmap.org/way/1557351444,https://www.navicenthealth.org/,0.985
 110109,way/492784475,Emanuel Medical Center,https://www.openstreetmap.org/way/492784475,https://www.emanuelmedical.org/,1.0
 110113,way/490995355,Burke Health,https://www.openstreetmap.org/way/490995355,https://www.burkehealth.com,0.869
 110121,way/492339079,Grady General Hospital,https://www.openstreetmap.org/way/492339079,https://www.archbold.org/locations/archbold-grady/,1.0
@@ -2041,7 +2040,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 234044,node/10893836730,Brightwell Behavioral Health,https://www.openstreetmap.org/node/10893836730,https://www.eastlansing.brightwellbehavioral.com,1.0
 234048,way/589646363,Pontiac General Hospital,https://www.openstreetmap.org/way/589646363,https://www.pontiacgeneral.com/,1.0
 240001,way/460610767,North Memorial Health – Robbinsdale Hospital,https://www.openstreetmap.org/way/460610767,https://northmemorial.com/location/robbinsdale-hospital/,0.775
-240002,way/460197318,Essentia Health Saint Mary's Medical Center,https://www.openstreetmap.org/way/460197318,https://www.essentiahealth.org/stmarysmedicalcenter/find-a-clinic/essentia-healthst-marys-medical-center-duluth-46.aspx,1.0
+240002,way/460197318,Essentia Health Saint Mary's Medical Center,https://www.openstreetmap.org/way/460197318,https://www.essentiahealth.org/find-facility/essentia-health-st-marys-medical-center-duluth-building-b,1.0
 240004,relation/20676683,Hennepin County Medical Center,https://www.openstreetmap.org/relation/20676683,https://www.hcmc.org/,1.0
 240006,way/166777230,Olmsted Medical Center,https://www.openstreetmap.org/way/166777230,https://olmmed.org/locations/locations-profile/hospital-ed/,1.0
 240010,way/74380141,Mayo Clinic Hospital,https://www.openstreetmap.org/way/74380141,https://www.mayoclinic.org/patient-visitor-guide/minnesota/clinic-hospital-buildings/mayo-clinic-hospital-methodist-campus/,0.823
@@ -2054,7 +2053,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 240036,way/474508664,Saint Cloud Hospital,https://www.openstreetmap.org/way/474508664,https://www.centracare.com/locations/st-cloud-hospital/,0.76
 240038,relation/20574718,United Hospital,https://www.openstreetmap.org/relation/20574718,https://www.allinahealth.org/United-Hospital/,0.768
 240047,way/460197320,Saint Luke's Hospital,https://www.openstreetmap.org/way/460197320,https://locations.aspirus.org/mn/duluth/915-east-first-street/hospitals,0.818
-240050,way/207512403,Fairview Lakes Medical Center,https://www.openstreetmap.org/way/207512403,https://www.fairview.org/Hospitals/Lakes/,0.766
+240050,way/207512403,Fairview Lakes Medical Center,https://www.openstreetmap.org/way/207512403,https://www.fairview.org/locations/fairview-lakes-hospital,0.766
 240053,relation/13949331,Park Nicollet Methodist Hospital,https://www.openstreetmap.org/relation/13949331,https://www.parknicollet.com/hospitalsandpartners/methodist-hospital,1.0
 240056,way/460591025,Ridgeview Medical Center,https://www.openstreetmap.org/way/460591025,https://www.ridgeviewmedical.org/,1.0
 240057,relation/20708036,Abbott Northwestern Hospital,https://www.openstreetmap.org/relation/20708036,https://www.allinahealth.org/Abbott-Northwestern-Hospital,1.0
@@ -2062,10 +2061,10 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 240066,way/590000686,Lakeview Hospital,https://www.openstreetmap.org/way/590000686,https://www.healthpartners.com/care/hospitals/lakeview/,0.937
 240069,way/532092144,Owatonna Hospital,https://www.openstreetmap.org/way/532092144,https://www.allinahealth.org/owatonna-hospital/,1.0
 240071,way/583226950,Faribault Medical Center,https://www.openstreetmap.org/way/583226950,https://www.allinahealth.org/allina-health-faribault-medical-center,0.757
-240075,way/583026409,Essentia Health St Joseph's Medical Center,https://www.openstreetmap.org/way/583026409,https://www.essentiahealth.org/stjosephsmedicalcenter/find-a-clinic/essentia-healthst-josephs-medical-center-brainerd-67.aspx,1.0
+240075,way/583026409,Essentia Health St Joseph's Medical Center,https://www.openstreetmap.org/way/583026409,https://www.essentiahealth.org/find-facility/essentia-health-st-josephs-medical-center-brainerd,1.0
 240076,way/590153462,Buffalo Hospital,https://www.openstreetmap.org/way/590153462,https://www.allinahealth.org/buffalo-hospital/,1.0
 240078,way/208271385,M Health Fairview Southdale Hospital,https://www.openstreetmap.org/way/208271385,https://www.mhealthfairview.org/locations/m-health-fairview-southdale-hospital,1.0
-240084,way/442005541,Essentia Health Virginia Hospital,https://www.openstreetmap.org/way/442005541,https://www.essentiahealth.org/essentiahealth-virginia/find-a-clinic/essentia-healthvirginia-211.aspx,1.0
+240084,way/442005541,Essentia Health Virginia Hospital,https://www.openstreetmap.org/way/442005541,https://www.essentiahealth.org/find-facility/essentia-health-virginia,1.0
 240088,way/215510801,Rice Memorial Hospital,https://www.openstreetmap.org/way/215510801,https://www.centracare.com/locations/profile/rice-memorial-hospital/,0.765
 240100,way/460102277,Sanford Bemidji Medical Center,https://www.openstreetmap.org/way/460102277,https://www.sanfordhealth.org/bemidji,1.0
 240104,way/460595815,Saint Francis Regional Medical Center,https://www.openstreetmap.org/way/460595815,https://www.stfrancis-shakopee.com/,1.0
@@ -2124,7 +2123,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 241354,way/1560959478,Astera Health,https://www.openstreetmap.org/way/1560959478,https://asterahealth.org/astera-health-clinics/astera-health-main-campus/,1.0
 241355,way/590528023,Glencoe Regional Health Services,https://www.openstreetmap.org/way/590528023,https://glencoehealth.org/,0.776
 241356,way/460233671,Mille Lacs Health System Hospital,https://www.openstreetmap.org/way/460233671,https://www.mlhealth.org/,0.953
-241357,way/339725044,Essentia Health-Fosston,https://www.openstreetmap.org/way/339725044,https://www.essentiahealth.org/Fosston/Find-a-Clinic/Essentia-HealthFosston-91.aspx,1.0
+241357,way/339725044,Essentia Health-Fosston,https://www.openstreetmap.org/way/339725044,https://www.essentiahealth.org/find-facility/essentia-health-fosston,1.0
 241358,way/590529661,Cass Lake Indian Health Services Hospital,https://www.openstreetmap.org/way/590529661,https://www.ihs.gov/Bemidji/healthcarefacilities/casslake/,1.0
 241359,way/583069943,Avera Marshall Regional Medical Center,https://www.openstreetmap.org/way/583069943,https://www.avera.org/locations/marshall/,1.0
 241360,way/583010347,Essentia Health-Deer River,https://www.openstreetmap.org/way/583010347,https://www.essentiahealth.org/find-facility/essentia-health-deer-river,1.0
@@ -2340,7 +2339,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 271300,way/438872791,Poplar Community Hospital,https://www.openstreetmap.org/way/438872791,https://www.nemhs.net/locations/poplar-community-hospital/,1.0
 271301,way/499967131,Fallon Medical Complex,https://www.openstreetmap.org/way/499967131,http://www.fallonmedical.org/,0.949
 271302,way/499969316,Dahl Memorial Healthcare,https://www.openstreetmap.org/way/499969316,http://www.dahlmemorial.com/cah.html,0.765
-271304,relation/20166269,Benefis Missouri River Medical Center,https://www.openstreetmap.org/relation/20166269,https://www.benefis.org/missouri-river-medical-center/benefis-missouri-river-medical-center,0.847
+271304,relation/20220928,Benefis Missouri River Medical Center,https://www.openstreetmap.org/relation/20220928,https://www.benefis.org/locations/profile/benefis-missouri-river-medical-center/,0.847
 271305,way/499930337,McCone County Health Center,https://www.openstreetmap.org/way/499930337,https://www.mcconehealth.org/,1.0
 271306,way/500713646,Mountainview Medical Center,https://www.openstreetmap.org/way/500713646,https://www.mvmc.org/,1.0
 271307,way/500781710,Benefis Teton Medical Center,https://www.openstreetmap.org/way/500781710,https://www.benefis.org/locations/profile/benefis-teton-medical-center/,1.0
@@ -2455,7 +2454,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 283025,relation/14341911,Madonna Rehabilitation Hospital - Lincoln Campus,https://www.openstreetmap.org/relation/14341911,https://www.madonna.org/,0.975
 284003,relation/16239323,Lincoln Regional Center,https://www.openstreetmap.org/relation/16239323,https://dhhs.ne.gov/Pages/Regional-Centers.aspx,1.0
 290001,way/1178438366,Renown Regional Medical Center,https://www.openstreetmap.org/way/1178438366,https://www.renown.org/locations/renown-regional-medical-center,1.0
-290003,way/130591920,Sunrise Hospital & Medical Center,https://www.openstreetmap.org/way/130591920,https://sunrisehospital.com/,0.982
+290003,way/130591920,Sunrise Hospital & Medical Center,https://www.openstreetmap.org/way/130591920,https://www.sunrisehealthinfo.com/locations/sunrise-hospital,0.982
 290005,way/130208314,North Vista Hospital,https://www.openstreetmap.org/way/130208314,https://www.northvistahospital.com/,1.0
 290007,way/130590868,University Medical Center,https://www.openstreetmap.org/way/130590868,https://www.umcsn.com/,1.0
 290008,way/483439568,Northeastern Nevada Regional Hospital,https://www.openstreetmap.org/way/483439568,https://www.nnrhospital.com/,1.0
@@ -2749,7 +2748,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 331313,way/591781706,Schuyler Hospital,https://www.openstreetmap.org/way/591781706,https://cayugahealth.org/hospital/schuyler/,1.0
 331314,way/558970089,Soldiers & Sailors Memorial Hospital,https://www.openstreetmap.org/way/558970089,https://www.flhealth.org/services/inpatient-care/soldiers-sailors-memorial-hospital/,0.835
 331315,way/591785100,Gouverneur Hospital,https://www.openstreetmap.org/way/591785100,https://www.stlawrencehealthsystem.org/locations/gouverneur-hospital,1.0
-331316,way/256715274,Community Memorial Hospital,https://www.openstreetmap.org/way/256715274,https://www.communitymemorial.org/,1.0
+331316,way/1596482667,Community Memorial Hospital,https://www.openstreetmap.org/way/1596482667,https://www.communitymemorial.org/,1.0
 331317,way/557183230,Lewis County General Hospital,https://www.openstreetmap.org/way/557183230,https://www.lcgh.net/,1.0
 331318,way/557164878,Carthage Area Hospital,https://www.openstreetmap.org/way/557164878,https://www.carthagehospital.com/,1.0
 331319,way/558850785,Medina Memorial Hospital,https://www.openstreetmap.org/way/558850785,https://orleanscommunityhealth.org/,1.0
@@ -2989,7 +2988,6 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 360358,way/465239218,Diley Ridge Medical Center,https://www.openstreetmap.org/way/465239218,https://www.mountcarmelhealth.com/location/diley-ridge-medical-center,1.0
 360360,way/171029974,Soin Medical Center,https://www.openstreetmap.org/way/171029974,https://ketteringhealth.org/locations/soin-medical-center-kettering-health-mc005/,1.0
 360361,way/520021597,King's Daughters Medical Center Ohio,https://www.openstreetmap.org/way/520021597,https://www.kingsdaughtershealth.com/locations/king-s-daughters-medical-center-ohio/,0.9
-360364,way/1462733876,Cleveland Clinic - Avon Hospital,https://www.openstreetmap.org/way/1462733876,https://my.clevelandclinic.org/locations/avon-hospital,1.0
 360365,way/512510732,Avita Ontario Hospital,https://www.openstreetmap.org/way/512510732,https://avitahealth.org/locations/#ontario,0.923
 360367,node/10904088785,Lake Health Beachwood Medical Center,https://www.openstreetmap.org/node/10904088785,https://www.uhhospitals.org/locations/uh-beachwood-medical-center,1.0
 360368,way/1196391294,Kettering Health Network Troy Hospital,https://www.openstreetmap.org/way/1196391294,https://www.ketteringhealth.org/troy,0.797
@@ -3488,7 +3486,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 430048,relation/4045879,Monument Health Spearfish Hospital,https://www.openstreetmap.org/relation/4045879,https://directory.monument.health/facility/sd/spearfish/1440-north-main-street,1.0
 430077,way/595461447,Monument Health Rapid City Hospital,https://www.openstreetmap.org/way/595461447,https://locations.monument.health/MonumentHealthRapidCityHospital/WP-24x7fQlNZ7Zf3TCZnyvhHS2w-3D-3D-24QjazpLpfx8B8alg76o3hMUlPsHZwdmAlX1Uu8laCRT4-3D?ref=31BC,1.0
 430089,way/595811639,Dunes Surgical Hospital,https://www.openstreetmap.org/way/595811639,https://dunessurgicalhospital.com/,1.0
-430090,way/405044103,Sioux Falls Specialty Hospital,https://www.openstreetmap.org/way/405044103,https://www.sfsh.com/,1.0
+430090,relation/21252707,Sioux Falls Specialty Hospital,https://www.openstreetmap.org/relation/21252707,https://www.sfsh.com/,1.0
 430091,way/595910573,Black Hills Surgical Hospital,https://www.openstreetmap.org/way/595910573,https://bhsh.com/,1.0
 430098,way/596164396,Pine Ridge Hospital,https://www.openstreetmap.org/way/596164396,https://www.ihs.gov/greatplains/healthcarefacilities/pineridge/,0.855
 431300,relation/21252615,Madison Regional Health System,https://www.openstreetmap.org/relation/21252615,https://madisonregionalhealth.org/,1.0
@@ -3965,7 +3963,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 463025,way/156222396,Encompass Health Rehabilitation Hospital of Utah,https://www.openstreetmap.org/way/156222396,https://www.encompasshealth.com/locations/utah-rehab,1.0
 463027,way/459706762,Northern Utah Rehabilitation Hospital,https://www.openstreetmap.org/way/459706762,https://nurh.ernesthealth.com/,1.0
 463301,way/33634352,Primary Children's Hospital,https://www.openstreetmap.org/way/33634352,https://intermountainhealthcare.org/locations/primary-childrens-hospital/,1.0
-470001,node/366666875,Central Vermont Medical Center,https://www.openstreetmap.org/node/366666875,https://www.uvmhealth.org/locations/central-vermont-medical-center,1.0
+470001,way/442949421,Central Vermont Medical Center,https://www.openstreetmap.org/way/442949421,https://www.uvmhealth.org/locations/central-vermont-medical-center,1.0
 470005,way/442953116,Rutland Regional Medical Center,https://www.openstreetmap.org/way/442953116,https://www.rrmc.org/,1.0
 470011,way/442871262,Brattleboro Memorial Hospital,https://www.openstreetmap.org/way/442871262,https://www.bmhvt.org/,1.0
 470012,way/442925681,Southwestern Vermont Medical Center,https://www.openstreetmap.org/way/442925681,https://svmc.org/,1.0
@@ -4070,6 +4068,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 500003,way/314175122,Skagit Valley Hospital,https://www.openstreetmap.org/way/314175122,https://www.skagitregionalhealth.org/locations/skagit-valley-hospital,1.0
 500005,way/297302349,Virginia Mason Hospital & Seattle Medical Center,https://www.openstreetmap.org/way/297302349,https://www.vmfh.org/our-hospitals/virginia-mason-medical-center,0.815
 500007,way/307674922,Island Hospital,https://www.openstreetmap.org/way/307674922,https://www.islandhospital.org/,1.0
+500008,way/242182549,University of Washington Medical Center - Montlake,https://www.openstreetmap.org/way/242182549,https://www.uwmedicine.org/uw-medical-center,0.852
 500011,way/172783647,St. Anne Hospital,https://www.openstreetmap.org/way/172783647,https://www.chifranciscan.org/st-anne-hospital.html,1.0
 500014,way/221422722,Providence Regional Medical Center Everett,https://www.openstreetmap.org/way/221422722,https://washington.providence.org/hospitals/regional-medical-center/,1.0
 500015,way/436667677,Multicare Auburn Medical Center,https://www.openstreetmap.org/way/436667677,https://www.multicare.org/location/auburn-medical-center/,1.0
@@ -4199,19 +4198,19 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 520019,way/1215035551,Aspirus Rhinelander Hospital,https://www.openstreetmap.org/way/1215035551,https://locations.aspirus.org/wi/rhinelander/2251-n-shore-drive/hospitals,1.0
 52002F,way/381142288,Tomah VA Medical Center,https://www.openstreetmap.org/way/381142288,https://www.tomah.va.gov/,1.0
 520030,way/429914957,Aspirus Wausau Hospital,https://www.openstreetmap.org/way/429914957,https://www.aspirus.org/find-a-location/aspirus-wausau-hospital-285,1.0
-520034,way/401220830,Aurora Medical Center in Manitowoc County,https://www.openstreetmap.org/way/401220830,https://www.aurorahealthcare.org/locations/hospital/aurora-medical-center-in-manitowoc-county,0.901
+520034,way/401220830,Aurora Medical Center in Manitowoc County,https://www.openstreetmap.org/way/401220830,https://www.aurorahealthcare.org/locations/hospital/aurora-medical-center-manitowoc-county,0.901
 520037,relation/10780389,Marshfield Medical Center - Marshfield,https://www.openstreetmap.org/relation/10780389,https://www.marshfieldclinic.org/locations/marshfield-marshfield-medical-center,1.0
 52003F,relation/14236975,Clement J. Zablocki Veterans Affairs Medical Center,https://www.openstreetmap.org/relation/14236975,https://www.milwaukee.va.gov/,1.0
 520041,way/261166040,Aspirus Divine Savior Hospital,https://www.openstreetmap.org/way/261166040,https://dshealthcare.com/,1.0
 520044,way/262615630,Saint Nicholas Hospital,https://www.openstreetmap.org/way/262615630,https://www.stnicholashospital.org/,1.0
 520049,way/358373502,Bellin Hospital Green Bay,https://www.openstreetmap.org/way/358373502,https://bellin.org/locations/bellin-hospital,1.0
-520051,way/182393216,Ascension Columbia Saint Mary's Hospital Milwaukee,https://www.openstreetmap.org/way/182393216,https://healthcare.ascension.org/Locations/Wisconsin/WIMIL/Milwaukee-Ascension-Columbia-St-Marys-Hospital-Milwaukee/Visitor-Information,0.921
+520051,way/695841672,Ascension Columbia Saint Mary's Milwaukee Campus;Ascension Columbia Saint Mary's Hospital Milwaukee,https://www.openstreetmap.org/way/695841672,https://healthcare.ascension.org/locations/wisconsin/wimil/milwaukee-ascension-columbia-st-marys-hospital,0.902
 520059,relation/14236775,Aurora Memorial Hospital of Burlington,https://www.openstreetmap.org/relation/14236775,https://www.aurorahealthcare.org/locations/hospital/aurora-memorial-hospital-of-burlington,0.988
 520062,relation/15772240,Oconomowoc Memorial Hospital,https://www.openstreetmap.org/relation/15772240,https://www.prohealthcare.org/locations/profile/hospital-oconomowoc/,1.0
 520071,way/274471034,Fort Atkinson Memorial Hospital,https://www.openstreetmap.org/way/274471034,https://www.forthealthcare.com/,0.774
 520075,way/358373503,Saint Vincent Hospital,https://www.openstreetmap.org/way/358373503,https://www.stvincenthospital.org/,1.0
 520076,way/271326878,Beaver Dam Hospital,https://www.openstreetmap.org/way/271326878,https://www.uwhealth.org/locations/beaver-dam-hospital,0.759
-520078,way/436941295,Ascension St. Francis Hospital,https://www.openstreetmap.org/way/436941295,https://healthcare.ascension.org/locations/wisconsin/wiwhe/milwaukee%20ascension%20st%20francis%20hospital,1.0
+520078,way/436941295,Ascension St. Francis Hospital,https://www.openstreetmap.org/way/436941295,https://healthcare.ascension.org/locations/wisconsin/wimil/milwaukee-ascension-st-francis-hospital,1.0
 520089,relation/20179751,UnityPoint Health - Meriter,https://www.openstreetmap.org/relation/20179751,https://www.unitypoint.org/madison/,1.0
 520091,relation/11167881,Howard Young Medical Center,https://www.openstreetmap.org/relation/11167881,http://ministryhealth.org/HYMC/home.nws,1.0
 520095,way/909352481,Sauk Prairie Healthcare,https://www.openstreetmap.org/way/909352481,https://www.saukprairiehealthcare.org/,0.918
@@ -4231,10 +4230,10 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 520193,relation/9288976,Aurora BayCare Medical Center,https://www.openstreetmap.org/relation/9288976,https://www.aurorabaycare.com/,1.0
 520194,way/385481749,Orthopaedic Hospital of Wisconsin,https://www.openstreetmap.org/way/385481749,https://www.ohow.com,1.0
 520196,way/585271279,OakLeaf Surgical Hospital,https://www.openstreetmap.org/way/585271279,https://www.oakleafsurgical.com/,1.0
-520198,way/194969380,Aurora Medical Center,https://www.openstreetmap.org/way/194969380,https://www.aurorahealthcare.org/locations/hospital/aurora-medical-center-in-oshkosh,0.777
+520198,way/194969380,Aurora Medical Center,https://www.openstreetmap.org/way/194969380,https://www.aurorahealthcare.org/locations/hospital/aurora-medical-center-oshkosh,0.777
 520202,way/284939337,Marshfield Medical Center-Weston,https://www.openstreetmap.org/way/284939337,https://www.marshfieldclinic.org/locations/weston-marshfield-medical-center,1.0
-520205,node/8215444654,Midwest Orthopedic Specialty Hospital,https://www.openstreetmap.org/node/8215444654,https://healthcare.ascension.org/locations/wisconsin/wiwhe/franklin%20midwest%20orthopedic%20specialty%20hospital,1.0
-520206,way/457430517,Aurora Medical Center,https://www.openstreetmap.org/way/457430517,https://www.aurorahealthcare.org/locations/hospital/aurora-medical-center-in-washington-county,0.782
+520205,node/8215444654,Midwest Orthopedic Specialty Hospital,https://www.openstreetmap.org/node/8215444654,https://healthcare.ascension.org/locations/wisconsin/wimil/franklin-ascension-se-wisconsin-hospital-franklin/departments/midwest-orthopedic-specialty-hospital,1.0
+520206,way/457430517,Aurora Medical Center,https://www.openstreetmap.org/way/457430517,https://www.aurorahealthcare.org/locations/hospital/aurora-medical-center-washington-county,0.782
 520210,way/823478364,Marshfield Medical Center Eau Claire,https://www.openstreetmap.org/way/823478364,https://www.marshfieldclinic.org/locations/eau-claire-marshfield-medical-center,1.0
 520212,relation/11167921,Marshfield Medical Center-Minocqua,https://www.openstreetmap.org/relation/11167921,https://www.marshfieldclinic.org/locations/minocqua-marshfield-medical-center,1.0
 520213,way/995761870,Froedtert Community Hospital - Pewaukee,https://www.openstreetmap.org/way/995761870,https://www.froedtert.com/locations/hospital/froedtert-community-hospital-pewaukee,0.783
@@ -4250,7 +4249,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 521314,way/318092328,Mayo Clinic Health System- Chippewa Valley,https://www.openstreetmap.org/way/318092328,https://mayoclinichealthsystem.org/locations/bloomer,1.0
 521315,way/324622045,Mayo Clinic Health System – Northland,https://www.openstreetmap.org/way/324622045,https://mayoclinichealthsystem.org/locations/barron,1.0
 521316,way/575573552,Gundersen Tri-County Hospital,https://www.openstreetmap.org/way/575573552,https://www.gundersenhealth.org/locations/tri-county/hospital,0.876
-521317,way/370921406,Ascension Calumet Hospital,https://www.openstreetmap.org/way/370921406,https://healthcare.ascension.org/locations/wisconsin/wiapa/chilton%20ascension%20calumet%20hospital,1.0
+521317,way/370921406,Ascension Calumet Hospital,https://www.openstreetmap.org/way/370921406,https://healthcare.ascension.org/locations/wisconsin/wiapp/chilton-ascension-calumet-hospital,1.0
 521318,way/748789748,Osceola Medical Center,https://www.openstreetmap.org/way/748789748,https://www.myomc.org/,1.0
 521320,way/782260173,Tomah Health,https://www.openstreetmap.org/way/782260173,https://www.tomahhealth.org/,0.854
 521322,way/328506936,Grant Regional Health Center,https://www.openstreetmap.org/way/328506936,https://www.grantregional.com/,1.0
@@ -4259,7 +4258,7 @@ ccn,osm_id,osm_name,osm_url,website,match_score
 521325,way/290731923,Park Falls - Marshfield Medical Center,https://www.openstreetmap.org/way/290731923,https://www.marshfieldclinic.org/locations/park-falls-marshfield-medical-center,0.88
 521327,way/458935359,Waupun Memorial Hospital,https://www.openstreetmap.org/way/458935359,https://www.ssmhealth.com/locations/wisconsin/waupun-memorial-hospital,1.0
 521328,way/1575185120,Marshfield Medical Center - Ladysmith,https://www.openstreetmap.org/way/1575185120,https://www.marshfieldclinic.org/locations/ladysmith-marshfield-medical-center,1.0
-521329,way/469722123,Essentia Health St. Mary's Hospital-Superior,https://www.openstreetmap.org/way/469722123,https://www.essentiahealth.org/stmaryshospitalsuperior/find-a-clinic/essentia-health-st-marys-hospitalsuperior--61.aspx,0.864
+521329,way/469722123,Essentia Health St. Mary's Hospital-Superior,https://www.openstreetmap.org/way/469722123,https://www.essentiahealth.org/find-facility/essentia-health-st-marys-hospital-superior,0.864
 521330,way/820267399,Crossing Rivers Medical Center,https://www.openstreetmap.org/way/820267399,https://www.crossingrivers.org/,0.969
 521331,way/192472252,Burnett General Hospital,https://www.openstreetmap.org/way/192472252,https://www.burnettmedicalcenter.com/,0.883
 521332,way/685071406,Spooner Health,https://www.openstreetmap.org/way/685071406,https://spoonerhealth.com/,0.94
