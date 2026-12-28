@@ -2,8 +2,10 @@
 
 import csv
 import json
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -125,7 +127,6 @@ def test_in_a_file_that_puts_the_contact_first_no_contact_is_given_to_the_entry_
 
 
 def test_the_issue_text_of_a_split_contact_does_not_depend_on_the_hash_seed():
-    import os, subprocess, sys
     code = ("from hpthub import hpttxt; "
             "e = hpttxt.parse('location-name: A\\nsource-page-url: https://a.org\\nmrf-url: https://a.org/a.csv\\n\\n"
             "contact-name:\\ncontact-email:\\n').entries; print(e[0].issues)")

@@ -1,6 +1,7 @@
 """How find_websites.py and verify_websites.py end: with the real exit status, and without running every queued check."""
 
 import importlib.util
+import subprocess
 import sys
 import threading
 import time
@@ -124,6 +125,6 @@ def main():
 run_then_exit(main)
 """
     started = time.monotonic()
-    result = __import__("subprocess").run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
     assert result.returncode == expected
     assert time.monotonic() - started < 15
