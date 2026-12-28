@@ -156,6 +156,13 @@ def test_a_contact_label_inside_a_location_name_is_cut_before_publishing(sep):
     assert row["location_name"] == "Contact Center Hospital"  # the word alone is not a label
 
 
+def test_inline_contact_fields_with_spaced_separators_stay_out_of_the_published_url():
+    row = entry("location-name: West Mercy source-page-url: https://a.org/p mrf-url: https://a.org/f.csv "
+                "contact - name: Jane Doe contact - email: jane@a.org")[0].as_dict()
+    assert row["mrf_url"] == "https://a.org/f.csv"
+    assert row["has_contact"] is True
+
+
 SAFELINKS = ("https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Fwp-content%2F12-3456789_a_standardcharges.csv"
              "&data=05%7C02%7Cjane.doe%40example.org%7Ccb0f%7C0&sdata=abc%3D&reserved=0")
 

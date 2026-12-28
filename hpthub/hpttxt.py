@@ -234,7 +234,7 @@ class HptFile:
 
 
 _INLINE_KEY = re.compile(
-    rf"(?<!\S)(location{_SEP}?name|source{_SEP}?page{_SEP}?url|mrf{_SEP}?url|contact{_SEP}?name|contact{_SEP}?email)\s*:",
+    rf"(?<!\S)(location{_SEP}?name|source{_SEP}?page{_SEP}?url|mrf{_SEP}?url|contact{_SEP}*(?:name|email))\s*:",
     re.I,
 )
 
