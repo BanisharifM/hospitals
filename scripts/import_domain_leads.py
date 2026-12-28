@@ -95,6 +95,13 @@ def _norm_city(s: str) -> str:
     return " ".join(s.replace(",", " ").split())
 
 
+def _record_match(best, ccn, score, item, domains):
+    if ccn not in best or score > best[ccn][0]:
+        best[ccn] = (score, item, domains)
+    elif score == best[ccn][0] and set(domains) != set(best[ccn][2]):
+        best[ccn] = (score, item, [])
+
+
 def match_wikidata(items, cms, name_score) -> dict[str, tuple[float, dict, list[str]]]:
     """CCN -> (name score, Wikidata item, domains) for each confident, unambiguous match.
 
@@ -135,9 +142,8 @@ def match_wikidata(items, cms, name_score) -> dict[str, tuple[float, dict, list[
         # confident and unambiguous within the same city/ZIP
         if top < 0.75 or (len(scored) > 1 and scored[1][0] >= top - 0.05):
             continue
-        if ccn not in best or top > best[ccn][0]:
-            best[ccn] = (top, it, doms)
-    return best
+        _record_match(best, ccn, top, it, doms)
+    return {c: match for c, match in best.items() if match[2]}
 
 
 def wikidata(_path: str = "") -> dict[str, str]:
@@ -273,13 +279,22 @@ def osm(_path: str = "") -> dict[str, str]:
             pool[c] = n
         if not pool:
             continue
-        scored = sorted(((max(name_score(x, n) for x in names), c) for c, n in pool.items()), reverse=True)
-        top, ccn = scored[0]
-        if top < 0.75 or (len(scored) > 1 and scored[1][0] >= top - 0.05):
+        matches = []
+        for alias in names:
+            scored = sorted(((name_score(alias, n), c) for c, n in pool.items()), reverse=True)
+            top, ccn = scored[0]
+            if top < 0.75:
+                continue
+            if len(scored) > 1 and scored[1][0] >= top - 0.05:
+                matches.clear()
+                break
+            matches.append((top, ccn))
+        if len({c for _, c in matches}) != 1:
             continue
+        top, ccn = matches[0]
         it = {"osm": f"{e['type']}/{e['id']}", "name": names[0], "site": site}
-        if ccn not in best or top > best[ccn][0]:
-            best[ccn] = (top, it, doms)
+        _record_match(best, ccn, top, it, doms)
+    best = {c: match for c, match in best.items() if match[2]}
     rows = [{"ccn": c, "osm_id": it["osm"], "osm_name": it["name"],
              "osm_url": f"https://www.openstreetmap.org/{it['osm']}", "website": it["site"],
              "match_score": round(s, 3)} for c, (s, it, _) in sorted(best.items())]
@@ -301,7 +316,8 @@ def main():
     rows = {}
     if p.exists():
         with p.open(newline="") as f:
-            rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
+            rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)
+                    if src not in {"osm", "wikidata"} or r["source"] != src}
     for ccn, doms in leads.items():
         rows[(ccn, src)] = {"ccn": ccn, "domains": doms, "source": src}
     with p.open("w", newline="") as f:

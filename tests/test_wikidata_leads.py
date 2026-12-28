@@ -45,3 +45,10 @@ def test_without_a_state_a_city_name_used_in_one_state_still_matches():
 
 def test_a_zip_still_matches_without_city_or_state():
     assert matched(item("Q5", "Lakeview Regional Hospital", zip_="32901")) == {"100001": "Q5"}
+
+
+def test_equally_credible_wikidata_domains_conflict():
+    a, b = [item(qid, 'Salem Hospital', 'Salem', 'OR') for qid in ('Q1', 'Q2')]
+    assert matched(a, b) == matched(b, a) == {}
+    b['sites'] = a['sites']
+    assert set(matched(a, b)) == {'380051'}

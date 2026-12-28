@@ -71,3 +71,38 @@ def test_osm_keeps_the_file_when_the_new_match_is_much_smaller(monkeypatch, tmp_
     with pytest.raises(SystemExit):
         ns["osm"]()
     assert existing.read_text() == "ccn,osm_id\n" + "".join(f"{i:06d},way/{i}\n" for i in range(EXISTING_ROWS))
+
+
+@pytest.mark.parametrize('conflict', ['domain', 'old_name'])
+def test_osm_abstains_on_conflicting_identity(monkeypatch, tmp_path, conflict):
+    from scripts import import_domain_leads as leads
+    cms = FAKE_CMS.assign(name=['New General Medical Center', 'Memorial Hospital'], zip='62701')
+    monkeypatch.setattr('hpthub.registry.load_cms', lambda: cms.copy())
+    monkeypatch.setattr(leads, 'zip_centroids', lambda: {})
+    monkeypatch.setattr(leads, 'REG_DIR', tmp_path)
+    tags = {'name': 'New General', 'addr:postcode': '62701', 'website': 'newhospital.org'}
+    els = [dict(type='way', id=1, tags=tags)]
+    if conflict == 'domain':
+        els.append(dict(type='way', id=2, tags=dict(tags, website='otherhospital.org')))
+    else:
+        tags['old_name'] = 'Memorial Hospital'
+    reply = FakeOverpassResp()
+    reply.json = lambda: {'elements': els}
+    monkeypatch.setattr('requests.post', lambda *a, **k: reply)
+    assert leads.osm() == {}
+    els.reverse()
+    assert leads.osm() == {}
+    els[:] = [dict(type='way', id=1, tags=dict(tags, old_name='New General'))]
+    assert leads.osm() == {'000001': 'newhospital.org'}
+
+
+@pytest.mark.parametrize('source', ['osm', 'wikidata'])
+def test_abstained_match_does_not_leave_a_published_lead(tmp_path, monkeypatch, source):
+    from scripts import import_domain_leads as leads
+    p = tmp_path / 'domain_leads.csv'
+    p.write_text(f'ccn,source,domains\n000001,{source},old.org\n000001,manual,other.org\n')
+    monkeypatch.setattr(leads, 'REG_DIR', tmp_path)
+    monkeypatch.setattr(leads.sys, 'argv', ['import_domain_leads', source])
+    monkeypatch.setattr(leads, source, lambda path: {})
+    leads.main()
+    assert list(pd.read_csv(p)['domains']) == ['other.org']
