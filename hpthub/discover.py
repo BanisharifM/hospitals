@@ -411,15 +411,18 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     def owned_elsewhere(e, ccn: str) -> bool:
         return bool(claimed.get((str(e["location_name"]).strip().lower(), str(e["mrf_url"])), set()) - {ccn})
 
+    def override_key(name: str) -> str:
+        return re.sub(r"[\u2010-\u2015]", "-", name.strip().lower())
+
     overrides = load_location_overrides()
     out = []
     for _, h in reg.iterrows():
         doms = [d for d in str(h["domains"]).split() if d]
         base = {"ccn": h["ccn"], "hpt_txt_found": any(d in found for d in doms)}
         if h["ccn"] in overrides:
-            wanted = {n.lower() for n in overrides[h["ccn"]] if n}
+            wanted = {override_key(n) for n in overrides[h["ccn"]] if n}
             hits = [(d, e) for d in doms for _, e in by_domain.get(d, pd.DataFrame()).iterrows()
-                    if str(e["location_name"]).strip().lower() in wanted]
+                    if override_key(str(e["location_name"])) in wanted]
             if not wanted or hits:
                 if not hits:
                     out.append({**base, "hpt_txt_domain": doms[0] if doms else "", "match_score": None,

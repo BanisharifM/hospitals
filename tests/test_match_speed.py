@@ -30,6 +30,14 @@ def system(n):
     return reg, dom, ent
 
 
+def test_manual_override_accepts_original_location_punctuation(monkeypatch):
+    reg, dom, ent = system(1)
+    ent["location_name"] = "Saint Thomas \u2013 Rutherford"
+    monkeypatch.setattr(discover, "load_location_overrides", lambda: {"000000": ["Saint Thomas - Rutherford"]})
+    row = discover.match(reg, dom, ent, universe=reg).iloc[0]
+    assert (row.match_status, row.location_name) == ("matched-manual", ent.location_name[0])
+
+
 def test_each_pair_is_scored_once_not_once_per_rival(monkeypatch):
     calls = []
     real = discover.name_score
