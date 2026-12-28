@@ -108,6 +108,7 @@ def test_domain_registry_has_no_unmatched_ccns():
 
     errors, validation_warnings = validate_domains(domains, hospitals)
 
+    assert errors == []
     unmatched = [
         warning for warning in validation_warnings
         if warning.startswith("CCN not in hospital registry:")
