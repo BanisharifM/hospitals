@@ -1,6 +1,8 @@
 from contextlib import nullcontext
 from unittest.mock import Mock
 
+import pandas as pd
+
 from hpthub import discover, http
 
 
@@ -34,6 +36,20 @@ def test_fetch_returns_error_for_overlong_label():
         result = http.fetch_head(sess, "https://" + "a" * 64 + ".invalid/cms-hpt.txt")
 
     assert result.status is None and result.error
+
+
+def test_impossible_hostnames_skip_archive_lookup(monkeypatch):
+    hosts = ["a" * 64 + ".invalid", "foo..invalid"]
+    archive = Mock(return_value=None)
+    monkeypatch.setattr(discover, "archived_copy", archive)
+    with http.session(retries=0) as sess:
+        sess.trust_env = False
+        rows = pd.DataFrame([discover.fetch_domain(sess, host)["domain"] for host in hosts])
+
+    discover.archive_pass(pd.DataFrame({"domains": hosts}), rows, pd.DataFrame())
+
+    archive.assert_not_called()
+    assert rows.access_issue.tolist() == ["website address does not resolve"] * len(hosts)
 
 
 def test_failed_worker_preserves_other_sites(monkeypatch):

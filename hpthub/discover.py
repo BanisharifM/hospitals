@@ -90,6 +90,8 @@ def access_issue(status, error: str, body: bytes = b"") -> str:
     e = error or ""
     if status == 200 and body and b"<html" not in body[:2000].lower():
         return ""
+    if "label empty or too long" in e:
+        return "website address does not resolve"
     if status == 403:
         return "refused automated access (HTTP 403)"
     if status == 202:  # AWS WAF and similar bot checks answer a challenge with 202
