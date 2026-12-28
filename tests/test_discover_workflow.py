@@ -1,4 +1,4 @@
-"""Tests for GitHub Actions discover workflow git identity configuration."""
+"""Tests for GitHub Actions discover workflow configuration."""
 
 import re
 from pathlib import Path
