@@ -88,9 +88,10 @@ def _street_no(a: str) -> str:
 def match_990(reg, fac) -> list[dict]:
     """Match Schedule H facilities to CMS hospitals in the same state.
 
-    A facility matches a hospital when the ZIP code agrees and either the street number agrees
-    or the distinctive name words overlap (Jaccard >= 0.5); or, across the state, when the
-    distinctive name words are identical and the city agrees. Ambiguous facilities are skipped.
+    Within a ZIP code, distinctive name words must overlap (Jaccard >= 0.5), or the
+    street numbers must agree and one nonempty name word set must contain the other.
+    Across the state, identical distinctive name words and city also suffice.
+    Ambiguous facilities are skipped.
     """
     by_state: dict[str, list] = {}
     # Schedule H is filed by nonprofit (and some government) hospitals only; skip for-profit,
