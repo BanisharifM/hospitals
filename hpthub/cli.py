@@ -12,6 +12,7 @@ import pandas as pd
 import requests
 
 from . import discover, registry
+from .download import DEFAULT_MIN_FREE_GB
 
 ROOT = registry.ROOT
 
@@ -123,8 +124,8 @@ def main(argv=None):
     s.add_argument(
         "--min-free-gb",
         type=float,
-        default=5,
-        help="Free disk space (GB) to keep in reserve while downloading (default: 5)"
+        default=DEFAULT_MIN_FREE_GB,
+        help="Free disk space (GB) to keep in reserve while downloading (default: %(default)s)"
     )
 
     s.add_argument(

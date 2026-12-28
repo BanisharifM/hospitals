@@ -15,7 +15,8 @@ from urllib3.exceptions import HTTPError
 ROOT = Path(__file__).resolve().parent.parent
 MRF_FILE = ROOT / "data" / "discovery" / "hospital_mrfs.csv"
 DOWNLOAD_DIR = Path.home() / "hospital-downloads"
-MIN_FREE_SPACE = 5_000_000_000
+DEFAULT_MIN_FREE_GB = 5
+MIN_FREE_SPACE = DEFAULT_MIN_FREE_GB * 1_000_000_000
 DISK_CHECK_INTERVAL = 1_000_000_000
 CHUNK_SIZE = 1024 * 1024
 
