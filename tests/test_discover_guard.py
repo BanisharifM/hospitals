@@ -1,5 +1,7 @@
+import builtins
 import csv
 import errno
+import io
 import os
 import re
 import shutil
@@ -39,6 +41,40 @@ def crawl(tmp_path, monkeypatch):
     for name, frame in zip(NAMES, (domains, entries, links.assign(mrf_http_status=302))):
         frame.assign(previous=True).to_csv(tmp_path / name, index=False)
     return domains, entries, links
+
+
+@pytest.mark.parametrize("stage", ["combined", "txt", "prices"])
+@pytest.mark.parametrize("override", [False, True])
+def test_reads_each_guarded_file_once(crawl, tmp_path, monkeypatch, stage, override):
+    reads = {tmp_path / name: 0 for name in NAMES}
+    if override:
+        monkeypatch.setenv("HPTHUB_ALLOW_SHRINK", "1")
+
+    def monitor(opener):
+        def counted(file, mode="r", *args, **kwargs):
+            if isinstance(file, (str, Path)) and Path(file) in reads and "r" in mode:
+                reads[Path(file)] += 1
+            return opener(file, mode, *args, **kwargs)
+        return counted
+
+    monkeypatch.setattr(builtins, "open", monitor(builtins.open))
+    monkeypatch.setattr(io, "open", monitor(io.open))
+    if stage == "prices":
+        discover.run_head()
+        expected = [0, 0, 1]
+    else:
+        discover.run(head=stage == "combined")
+        expected = [0 if override else 1] * 3
+    assert list(reads.values()) == expected
+
+
+@pytest.mark.parametrize("extra,reason", [("\n" * 20, "committed file has 70"),
+                                          ('"field"junk\n', "cannot parse committed CSV")])
+def test_domain_baseline_counts_blank_records_and_requires_strict_csv(crawl, tmp_path, extra, reason):
+    with (tmp_path / NAMES[0]).open("a") as previous:
+        previous.write(extra)
+    with pytest.raises(SystemExit, match=reason):
+        discover.run(head=True)
 
 
 def test_limited_run_keeps_previous_files(crawl, tmp_path):

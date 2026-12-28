@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import csv
 import os
+from functools import cached_property
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
 from shutil import copymode
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterable
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -35,19 +37,50 @@ def _corrupt_csv(path: Path, exc: Exception, *, required: bool = False) -> Syste
     return SystemExit(f"{path}: cannot parse committed CSV: {exc}. {advice}")
 
 
-def read_previous_csv(path: Path, *, required: bool = False) -> pd.DataFrame:
-    import pandas as pd
+class PreviousCSV:
+    """One disk read shared by the strict record counter and the pandas table parser."""
 
+    def __init__(self, path: Path, *, required: bool = False):
+        self.path = path
+        self.required = required
+
+    @cached_property
+    def _data(self) -> bytes:
+        if not self.required and shrink_allowed():
+            return b""
+        try:
+            return self.path.read_bytes()
+        except FileNotFoundError as exc:
+            if self.required:
+                raise _corrupt_csv(self.path, exc, required=True) from exc
+            return b""
+
+    @cached_property
+    def frame(self) -> pd.DataFrame:
+        import pandas as pd
+
+        try:
+            return pd.read_csv(BytesIO(self._data), dtype=str, keep_default_na=False)
+        except pd.errors.EmptyDataError as exc:
+            if not self.required:
+                return pd.DataFrame()
+            raise _corrupt_csv(self.path, exc, required=True) from exc
+        except (UnicodeDecodeError, pd.errors.ParserError) as exc:
+            raise _corrupt_csv(self.path, exc, required=self.required) from exc
+
+    def count_rows(self) -> int:
+        with TextIOWrapper(BytesIO(self._data), encoding="utf-8", newline="") as stream:
+            return _count_records(csv_target(self.path), stream)
+
+
+def _count_records(path: Path, lines: Iterable[str]) -> int:
+    limit = csv.field_size_limit(CSV_FIELD_LIMIT)
     try:
-        return pd.read_csv(path, dtype=str, keep_default_na=False)
-    except (FileNotFoundError, pd.errors.EmptyDataError) as exc:
-        if required:
-            raise _corrupt_csv(path, exc, required=True) from exc
-        return pd.DataFrame()
-    except (UnicodeDecodeError, pd.errors.ParserError) as exc:
-        if not required and shrink_allowed():
-            return pd.DataFrame()
-        raise _corrupt_csv(path, exc, required=required) from exc
+        return max(0, sum(1 for _ in csv.reader(lines, strict=True)) - 1)
+    except (csv.Error, UnicodeDecodeError) as exc:
+        raise _corrupt_csv(path, exc) from exc
+    finally:
+        csv.field_size_limit(limit)
 
 
 def count_rows(path: Path) -> int:
@@ -56,24 +89,20 @@ def count_rows(path: Path) -> int:
     if not path.exists():
         return 0
     with path.open(newline="", encoding="utf-8") as f:
-        limit = csv.field_size_limit(CSV_FIELD_LIMIT)
-        try:
-            return max(0, sum(1 for _ in csv.reader(f, strict=True)) - 1)
-        except (csv.Error, UnicodeDecodeError) as exc:
-            raise _corrupt_csv(path, exc) from exc
-        finally:
-            csv.field_size_limit(limit)
+        return _count_records(path, f)
 
 
 def shrink_allowed() -> bool:
     return os.environ.get("HPTHUB_ALLOW_SHRINK") == "1"
 
 
-def check_not_smaller(path: Path, new_rows: int, min_share: float = MIN_SHARE) -> None:
+def check_not_smaller(path: Path, new_rows: int, min_share: float = MIN_SHARE, *,
+                      old_rows: int | None = None) -> None:
     """Stop the script, before it writes, when the new result is far smaller than the file on disk."""
     if shrink_allowed():
         return
-    old_rows = count_rows(path)
+    if old_rows is None:
+        old_rows = count_rows(path)
     if old_rows and new_rows < old_rows * min_share:
         raise SystemExit(f"{path.name}: this run found {new_rows} rows but the committed file has {old_rows}. "
                          "Not overwriting it (a failed or partial download?). "

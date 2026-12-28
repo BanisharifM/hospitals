@@ -669,10 +669,10 @@ def add_head(m: pd.DataFrame) -> pd.DataFrame:
     return _formats(m)
 
 
-def carry_head(m: pd.DataFrame) -> pd.DataFrame:
+def carry_head(m: pd.DataFrame, old: pd.DataFrame | None = None) -> pd.DataFrame:
     """Reuse HEAD results from the previous crawl for links it already checked."""
-    p = DISC_DIR / "hospital_mrfs.csv"
-    old = guard.read_previous_csv(p)
+    if old is None:
+        old = guard.PreviousCSV(DISC_DIR / "hospital_mrfs.csv").frame
     cols = [c for c in HEAD_COLS if c in old.columns]
     if "mrf_url" in old.columns and cols:
         m = m.merge(old[["mrf_url", *cols]].drop_duplicates("mrf_url"), on="mrf_url", how="left")
@@ -685,10 +685,11 @@ def carry_head(m: pd.DataFrame) -> pd.DataFrame:
 def run_head(path: Path | None = None) -> Path:
     """Step 2 on its own: HEAD the price-file links in an existing hospital_mrfs.csv."""
     p = path or DISC_DIR / "hospital_mrfs.csv"
-    previous = guard.read_previous_csv(guard.csv_target(p), required=True)
-    m = add_head(previous)
-    guard.check_not_smaller(p, len(m))
-    guard.check_price_floors(p, previous, m, head=True)
+    previous = guard.PreviousCSV(guard.csv_target(p), required=True)
+    m = add_head(previous.frame)
+    if not guard.shrink_allowed():
+        guard.check_not_smaller(p, len(m), old_rows=previous.count_rows())
+        guard.check_price_floors(p, previous.frame, m, head=True)
     guard.replace_all([(p, m)])
     progress.finish(f"crawl done: {m['ccn'].nunique():,} hospitals, "
                     f"{m['mrf_url'].replace('', pd.NA).dropna().nunique():,} price-file links")
@@ -779,20 +780,22 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
         ent_df = pd.DataFrame(columns=["domain", "location_name", "source_page_url", "mrf_url",
                                        "has_contact", "issues"])
     m = match(reg, dom_df, ent_df, universe=registry.load())
+    prices = guard.PreviousCSV(paths["hospital_mrfs"])
     if head:
         m = add_head(m)
     else:  # step 1 only: keep the last crawl's HEAD results for links seen before
-        m = carry_head(m)
+        m = carry_head(m, prices.frame)
     DISC_DIR.mkdir(parents=True, exist_ok=True)
     frames = [(paths["domains"], dom_df.sort_values("domain")),
               (paths["entries"], ent_df.sort_values(["domain", "location_name"])),
               (paths["hospital_mrfs"], m)]
     if not guard.shrink_allowed():
-        for path, frame in frames:
-            guard.check_not_smaller(path, len(frame))
-        guard.check_found_floor(paths["domains"], guard.read_previous_csv(paths["domains"]), dom_df)
-        path = paths["hospital_mrfs"]
-        guard.check_price_floors(path, guard.read_previous_csv(path), m, head=head)
+        domains_csv = guard.PreviousCSV(paths["domains"])
+        guard.check_not_smaller(domains_csv.path, len(dom_df), old_rows=domains_csv.count_rows())
+        guard.check_not_smaller(paths["entries"], len(ent_df))
+        guard.check_not_smaller(prices.path, len(m), old_rows=prices.count_rows())
+        guard.check_found_floor(domains_csv.path, domains_csv.frame, dom_df)
+        guard.check_price_floors(prices.path, prices.frame, m, head=head)
     guard.replace_all(frames)
     print(m["match_status"].value_counts().to_string())
     if not head:
