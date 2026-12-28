@@ -29,6 +29,7 @@ def test_commoncrawl_record(case, monkeypatch):
               "short stream": len(compressed) + 1}.get(case, len(compressed))
     seen = []
     allowances = []
+    first_allowances = []
     inflater = zlib.decompressobj
 
     class Meter:
@@ -77,6 +78,8 @@ def test_commoncrawl_record(case, monkeypatch):
         streamed = []
 
         def local_get(url, **kwargs):
+            if url == base + "/older":
+                first_allowances.extend(allowances)
             if url in ("https://data.commoncrawl.org/capture", "https://data.commoncrawl.org/previous"):
                 streamed.append(kwargs.get("stream", False))
                 url = base + "/" + url.rsplit("/", 1)[1]
@@ -93,11 +96,13 @@ def test_commoncrawl_record(case, monkeypatch):
             thread.join()
 
     if fallback:
+        if case == "over budget":
+            assert first_allowances and all(0 < n <= budget + 1 for n in first_allowances)
         assert result == (b"older", indexes[1] + "?url=hospital.test/cms-hpt.txt", "2026-01-01")
         assert seen == [f"bytes=12-{11 + length}", f"bytes=12-{11 + len(older)}"]
         return
     assert seen == ([] if case in ("large index length", "empty range") else [f"bytes=12-{11 + length}"])
-    if case in ("large header length", "wrong range", "missing range", "invalid total"):
+    if case in ("ignored range", "large header length", "wrong range", "missing range", "invalid total"):
         assert not allowances
     if case == "valid":
         assert result == (body, api + "?url=hospital.test/cms-hpt.txt", "2026-01-01")
