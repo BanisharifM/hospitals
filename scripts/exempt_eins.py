@@ -1,7 +1,8 @@
 """Which hospital EINs belong to tax-exempt organizations (and so have a ProPublica Nonprofit Explorer page).
 
-Reads the IRS Exempt Organizations Business Master File extract (public, from
-https://www.irs.gov/pub/irs-soi/), keeps the EINs that appear in data/ccn_ein.csv, and writes
+Check EINs from data/ccn_ein.csv and, when present, data/registry/irs990_hospital_facilities.csv.
+Read the IRS Exempt Organizations Business Master File extract (public, from
+https://www.irs.gov/pub/irs-soi/) and write
 data/registry/exempt_eins.csv (ein, irs_name, subsection, filing_req_cd, asset_amt, income_amt,
 revenue_amt). The amounts and filing code show which EINs file a full Form 990 with financials and
 which only file a 990-N postcard or are covered by a group return. The site links those EINs to
