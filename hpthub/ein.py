@@ -107,8 +107,10 @@ def match_990(reg, fac) -> list[dict]:
             jac = len(ft & ht) / len(ft | ht) if ft and ht else 0.0
             # Same street number: the names must also agree (one set of words inside the other),
             # since system returns often give every facility the headquarters address.
-            if hz == fz and ((fn and fn == hn and ft and ht and (ft <= ht or ht <= ft)) or jac >= 0.5):
-                hits.append((h, "zip+" + ("address" if fn and fn == hn else "name")))
+            if hz == fz and fn and fn == hn and ft and ht and (ft <= ht or ht <= ft):
+                hits.append((h, "zip+address"))
+            elif hz == fz and jac >= 0.5:
+                hits.append((h, "zip+name"))
             elif ft and ft == ht and str(h.city).upper() == str(f.city).upper():
                 hits.append((h, "name+city"))
         if len({h.ccn for h, _ in hits}) == 1:

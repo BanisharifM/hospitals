@@ -393,6 +393,18 @@ def test_ein_from_server_filename():
     assert ein.from_parts("https://p.com/d.aspx", "", "https://cdn.com/23-1689692_x_standardcharges.json") == ("23-1689692", "")
 
 
+def test_match_990_reports_qualifying_evidence():
+    from hpthub import ein
+
+    place = {"address": "10 Oak Street", "city": "Albany", "state": "NY", "zip": "12201"}
+    reg = pd.DataFrame([{**place, "ccn": "330001", "name": "Pine Valley West", "ownership": "Nonprofit"}])
+    fac = pd.DataFrame([{**place, "facility_name": name, "facility_name2": "", "ein": "123456789",
+                         "filer_name": "Pine Valley", "tax_period_end": "2024"}
+                        for name in ("Pine Valley East", "Pine Valley")])
+
+    assert [row["method"] for row in ein.match_990(reg, fac)] == ["zip+name", "zip+address"]
+
+
 def test_mrf_format_reads_query_string():
     # API-style price-file links declare the format as a query parameter (issue #41)
     base = "https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=x"
