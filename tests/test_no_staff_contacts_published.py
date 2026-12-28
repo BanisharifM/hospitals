@@ -145,8 +145,9 @@ def test_a_login_in_the_host_of_a_link_is_removed():
     assert row["source_page_url"] == "https://a.org/p" and row["mrf_url"] == "https://cdn.w.org/f.csv"
 
 
-def test_a_contact_label_inside_a_location_name_is_cut_before_publishing():
-    row = entry("location-name: West Mercy contact-name: Jane Doe\nmrf-url: https://a.org/a.csv\n")[0].as_dict()
+@pytest.mark.parametrize("sep", ["-", "\u2013"])
+def test_a_contact_label_inside_a_location_name_is_cut_before_publishing(sep):
+    row = entry(f"location-name: West Mercy contact{sep}name: Jane Doe\nmrf-url: https://a.org/a.csv\n")[0].as_dict()
     assert row["location_name"] == "West Mercy" and "Jane" not in str(row)
     row = entry("location-name: West Mercy Hospital, Contact Email : jane@a.org\nmrf-url: https://a.org/a.csv\n")[0].as_dict()
     assert row["location_name"] == "West Mercy Hospital," and "jane" not in str(row)
