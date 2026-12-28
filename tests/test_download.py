@@ -42,6 +42,7 @@ def test_lookup_matched_urls(tmp_path, monkeypatch):
 
     monkeypatch.setattr(download, "MRF_FILE", catalog)
 
+    assert download.get_mrf_url_groups(["042012"], str(catalog))["042012"] == download.get_mrf_urls("042012")
     assert download.get_mrf_urls("042012") == {
         "https://example.org/export": "csv",
         "https://example.org/b.zip": "zip",
@@ -397,3 +398,17 @@ def test_missing_catalog_explains_how_to_supply_it(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "MRF_FILE", tmp_path / "missing.csv")
     with pytest.raises(SystemExit, match=r"missing.csv.*--catalog"):
         cli.main(["download", "--dry-run", "--ccn", "A"])
+
+
+@pytest.mark.parametrize("directory", [True, False])
+def test_cli_reports_unusable_catalog(tmp_path, directory):
+    path = tmp_path / "custom.csv"
+    if directory:
+        path.mkdir()
+    else:
+        path.write_text("ccn,mrf_url,mrf_format\nA,url,csv\n")
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["download", "--catalog", str(path), "--dry-run", "--ccn", "A"])
+    assert str(path) in str(exc.value) and "--catalog" in str(exc.value)
+    if not directory:
+        assert "match_status" in str(exc.value)

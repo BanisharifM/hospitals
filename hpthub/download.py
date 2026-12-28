@@ -59,8 +59,13 @@ def write_chunks(file, chunks, directory, record, digest, min_free_space):
 
 def get_mrf_url_groups(ccns, catalog=None):
     groups = {ccn: {} for ccn in ccns}
-    with (catalog or MRF_FILE).open(encoding="utf-8-sig", newline="") as file:
-        for row in csv.DictReader(file):
+    path = Path(catalog) if catalog is not None else MRF_FILE
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        missing = {"ccn", "match_status", "mrf_url", "mrf_format"}.difference(reader.fieldnames or ())
+        if missing:
+            raise ValueError(f"{path}: missing columns: {', '.join(sorted(missing))}")
+        for row in reader:
             urls = groups.get(row["ccn"])
             if urls is None or not row["match_status"].startswith("matched"):
                 continue

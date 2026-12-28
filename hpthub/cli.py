@@ -66,6 +66,8 @@ def cmd_download(a):
         groups = get_mrf_url_groups(a.ccn, a.catalog)
     except FileNotFoundError as error:
         sys.exit(f"MRF catalog not found: {error.filename}. Supply its path with --catalog.")
+    except (OSError, ValueError) as error:
+        sys.exit(f"Cannot read MRF catalog: {error}. Supply a valid CSV with --catalog.")
 
     for ccn, urls in groups.items():
         if not urls:
