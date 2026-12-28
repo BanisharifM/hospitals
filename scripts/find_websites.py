@@ -126,8 +126,11 @@ def address_shown(text: str, h) -> str:
     """Evidence that the page is about this hospital's location ('' if none)."""
     if not text:
         return ""
-    z = str(h["zip"]).split("-")[0].split(".")[0].zfill(5)[:5]
-    has_zip = bool(z) and re.search(rf"\b{z}\b", text) is not None
+    raw = str(h["zip"]).strip()
+    if not re.fullmatch(r"[0-9]{1,5}(?:\.0)?|[0-9]{5}-?[0-9]{4}", raw):
+        return ""
+    z = raw.split(".")[0][:5].zfill(5)
+    has_zip = z != "00000" and re.search(rf"\b{z}\b", text) is not None
     num = re.match(r"\s*(\d+)", str(h["address"]))
     street = [w for w in re.sub(r"[^a-z ]", " ", str(h["address"]).lower()).split()
               if len(w) > 2 and w not in {"street", "avenue", "road", "drive", "highway", "blvd", "north", "south",

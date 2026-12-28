@@ -127,3 +127,11 @@ run_then_exit(main)
     result = __import__("subprocess").run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
     assert result.returncode == expected
     assert time.monotonic() - started < 15
+
+
+@pytest.mark.parametrize("raw,shown,valid", [("", "00000", False), ("00000", "00000", False),
+                                           ("12345x", "12345", False), ("01234", "01234", True),
+                                           ("1234", "01234", True), ("012345678", "01234", True)])
+def test_address_evidence_requires_a_real_zip(raw, shown, valid):
+    h = dict(zip=raw, city="York", state="IN", address="123 Main")
+    assert bool(find_websites.address_shown(f"york in {shown}", h)) == valid
