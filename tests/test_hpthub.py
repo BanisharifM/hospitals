@@ -813,3 +813,23 @@ def test_price_totals_ignores_missing_urls():
     assert totals["hospitals_with_files"] == 0
     assert totals["broken_links"] == 0
     assert totals["est_prices"] == 0
+
+
+def test_invalid_byte_does_not_change_valid_utf8_text():
+    from hpthub import http
+    name = "Hôpital"
+    assert http.decode_text(name.encode() + b"\n\xff") == name + "\n\ufffd"
+    assert http.decode_text(b"\xef\xbb\xbfA\xff") == "A\ufffd"
+    assert http.decode_text("Hôpital d’été".encode("cp1252")) == "Hôpital d’été"
+
+
+def test_a_header_cut_inside_a_character_preserves_earlier_text():
+    from hpthub.discover import last_updated_on
+    assert last_updated_on('last_updated_on,name\nété,Hôpital'.encode() + b"\xc3") == "été"
+
+
+def test_only_a_known_prefix_can_drop_an_unfinished_character():
+    from hpthub import http
+    body = b"rate: \xc3"
+    assert http.decode_text(body) == "rate: Ã"
+    assert http.decode_text(body, truncated=True) == "rate: "

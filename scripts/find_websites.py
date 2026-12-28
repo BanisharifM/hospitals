@@ -114,7 +114,7 @@ def page_text(sess, domain: str) -> str:
     for h in ("www." + domain, domain):
         f = _get(sess, f"https://{h}/", 1_500_000)
         if f and f.status == 200 and f.body:
-            t = http.decode_text(f.body)
+            t = http.decode_text(f.body, truncated=f.truncated)
             t = re.sub(r"<script.*?</script>|<style.*?</style>", " ", t, flags=re.S | re.I)
             t = re.sub(r"<[^>]+>", " ", t)
             t = re.sub(r"&nbsp;|&#160;", " ", t)
@@ -154,7 +154,7 @@ def hpt_names(sess, domain: str, h) -> str:
     for host in ("www." + domain, domain):
         f = _get(sess, f"https://{host}/cms-hpt.txt", 5_000_000)
         if f and f.status == 200 and f.body and b"<html" not in f.body[:2000].lower():
-            for e in hpttxt.parse(http.decode_text(f.body)).entries:
+            for e in hpttxt.parse(http.decode_text(f.body, truncated=f.truncated)).entries:
                 if hospital_score(h["name"], h["city"], e.location_name) >= 0.8:
                     return e.location_name
             return ""

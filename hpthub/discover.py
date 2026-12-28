@@ -3,7 +3,6 @@ the listed locations back to registry hospitals (CCNs)."""
 
 from __future__ import annotations
 
-import codecs
 import csv
 import datetime as dt
 import io
@@ -126,7 +125,7 @@ def fetch_archive(sess, host: str):
     """Latest Internet Archive (Wayback Machine) copy of https://<host>/cms-hpt.txt.
 
     A public archive copy, used only when the live file cannot be read. Returns
-    (body, archived_url, YYYY-MM-DD) or None."""
+    (body, archived_url, YYYY-MM-DD, truncated) or None."""
     try:
         r = sess.get("https://archive.org/wayback/available",
                      params={"url": f"{host}/cms-hpt.txt"}, timeout=20)
@@ -140,7 +139,7 @@ def fetch_archive(sess, host: str):
     f = http.fetch_head(sess, raw, max_bytes=5_000_000, timeout=30)
     if f.status != 200 or not f.body or b"<html" in f.body[:2000].lower():
         return None
-    return f.body, f"https://web.archive.org/web/{ts}/https://{host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
+    return f.body, f"https://web.archive.org/web/{ts}/https://{host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}", f.truncated
 
 
 _CC_INDEXES: list[str] = []
@@ -187,15 +186,15 @@ def _hosts(domain: str) -> list[str]:
 
 
 def archived_copy(sess, domain: str):
-    """(source, url, body) from the Internet Archive, else Common Crawl, else None."""
+    """(source, url, body, truncated) from the Internet Archive, else Common Crawl, else None."""
     for host in _hosts(domain):
         arc = fetch_archive(sess, host)
         if arc:
-            return f"Internet Archive {arc[2]}", arc[1], arc[0]
+            return f"Internet Archive {arc[2]}", arc[1], arc[0], arc[3]
     for host in _hosts(domain):
         arc = fetch_commoncrawl(sess, host)
         if arc:
-            return f"Common Crawl {arc[2]}", arc[1], arc[0]
+            return f"Common Crawl {arc[2]}", arc[1], arc[0], False
     return None
 
 
@@ -254,15 +253,15 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
     }
     if issue:
         snap = SNAPSHOT_DIR / f"{domain}.txt"
-        alt = ("saved copy", f"snapshot:{snap.name}", snap.read_bytes()) if snap.exists() else \
+        alt = ("saved copy", f"snapshot:{snap.name}", snap.read_bytes(), False) if snap.exists() else \
             (archived_copy(sess, domain) if archive else None)
         if alt:
             rec.update(source=alt[0], url=alt[1])
-            f.body, f.status = alt[2], 200
+            f.body, f.truncated, f.status = alt[2], alt[3], 200
         rec["bytes"] = len(f.body)
     entries = []
     if f.status == 200 and f.body:
-        parsed = parse_safely(http.decode_text(f.body))
+        parsed = parse_safely(http.decode_text(f.body, truncated=f.truncated))
         rec["parse_issues"] = "; ".join(parsed.issues)
         rec["n_entries"] = len(parsed.entries)
         rec["found"] = parsed.ok
@@ -522,9 +521,7 @@ def last_updated_on(head: bytes) -> str:
     with the field further down."""
     if not head or head[:2] in (b"PK", b"\x1f\x8b"):  # ZIP or Excel (xlsx), gzip
         return ""
-    # drop a UTF-8 byte-order mark first: if the 16 KB cut splits a character, decode_text
-    # falls back to cp1252, which would turn the mark into three stray letters
-    text = http.decode_text(head.removeprefix(codecs.BOM_UTF8)).lstrip(" \t\r\n")
+    text = http.decode_text(head, truncated=True).lstrip(" \t\r\n")
     if text[:1] in ("{", "["):
         m = re.search(r'"last_updated_on"\s*:\s*"([^"]{1,40})"', text)
         return m.group(1).strip() if m else ""
@@ -735,7 +732,7 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
             del fut
             if alt:
                 read += 1
-                parsed = parse_safely(http.decode_text(alt[2]))
+                parsed = parse_safely(http.decode_text(alt[2], truncated=alt[3]))
                 i = dom_df.index[dom_df["domain"] == d][0]
                 dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
                     alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]

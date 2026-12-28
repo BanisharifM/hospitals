@@ -114,7 +114,7 @@ def test_the_archive_pass_also_survives_a_parser_error(monkeypatch):
     reg = pd.DataFrame([{"ccn": "000001", "domains": "bad.org"}])
     dom = pd.DataFrame([{"domain": "bad.org", "access_issue": "refused automated access (HTTP 403)", "found": False,
                          "source": "", "url": "", "bytes": 0, "n_entries": 0, "parse_issues": ""}])
-    monkeypatch.setattr(discover, "archived_copy", lambda sess, d: ("Internet Archive 2026", "https://web.archive.org/x", BAD))
+    monkeypatch.setattr(discover, "archived_copy", lambda sess, d: ("Internet Archive 2026", "https://web.archive.org/x", BAD, False))
 
     dom, ent = discover.archive_pass(reg, dom, pd.DataFrame())
 
@@ -137,7 +137,7 @@ def test_archive_releases_each_capture_before_waiting_again(monkeypatch):
     def capture(sess, domain):
         body = Body(GOOD)
         bodies[domain] = weakref.ref(body)
-        return "archive", "https://archive.org/", body
+        return "archive", "https://archive.org/", body, False
 
     completed = discover.as_completed
 
@@ -152,3 +152,20 @@ def test_archive_releases_each_capture_before_waiting_again(monkeypatch):
     monkeypatch.setattr(discover, "as_completed", completions)
     dom, ent = discover.archive_pass(reg, dom, pd.DataFrame())
     assert dom["found"].all() and sorted(ent["domain"]) == domains
+
+
+def test_wayback_cut_inside_a_character_uses_prefix_decoding(monkeypatch):
+    from types import SimpleNamespace
+
+    def request(url, **kwargs):
+        snap = {"available": True, "status": "200", "timestamp": "20260101"}
+        return SimpleNamespace(json=lambda: {"archived_snapshots": {"closest": snap}})
+
+    body = b"location-name: North\xc3"
+    partial = fetched("archive", body)
+    partial.truncated = True
+    monkeypatch.setattr(http, "fetch_head", lambda *a, **kw: partial)
+    monkeypatch.setattr(http, "session", lambda **kw: SimpleNamespace(get=request))
+    dom = pd.DataFrame({"domain": ["north.org"], "found": False, "access_issue": "timed out"})
+    _, entries = discover.archive_pass(pd.DataFrame({"domains": ["north.org"]}), dom, pd.DataFrame())
+    assert list(entries["location_name"]) == ["North"]

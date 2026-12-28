@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 from dataclasses import dataclass
 
 import requests
@@ -123,19 +124,25 @@ def fetch_text(sess: requests.Session, url: str, max_bytes: int = 2_000_000, tim
     return f
 
 
-def decode_text(body: bytes) -> str:
+def decode_text(body: bytes, *, truncated: bool = False) -> str:
     # UTF-16 files (BOM, or NUL bytes between ASCII letters) are common from Windows tools
     if body[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return body.decode("utf-16", errors="replace")
     if len(body) > 8 and body[:200].count(b"\x00") > len(body[:200]) // 4:
         enc = "utf-16-le" if body[1:2] == b"\x00" else "utf-16-be"
         return body.decode(enc, errors="replace")
-    for enc in ("utf-8-sig", "cp1252", "latin-1"):
-        try:
-            return body.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return body.decode("utf-8", errors="replace")
+    payload = body.removeprefix(codecs.BOM_UTF8)
+    decoder = codecs.getincrementaldecoder("utf-8")
+    try:
+        return decoder().decode(payload, final=not truncated)
+    except UnicodeDecodeError:
+        # A BOM or intact multibyte text is evidence for UTF8 despite a damaged byte.
+        if body.startswith(codecs.BOM_UTF8) or not payload.decode("utf-8", errors="ignore").isascii():
+            return decoder(errors="replace").decode(payload, final=not truncated)
+    try:
+        return body.decode("cp1252")
+    except UnicodeDecodeError:
+        return body.decode("latin-1")
 
 
 __all__ = ["session", "fetch_head", "decode_text", "Fetched"]
