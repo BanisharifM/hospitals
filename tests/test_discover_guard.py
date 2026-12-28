@@ -357,6 +357,15 @@ def test_non_csv_alias_to_csv_is_refused(tmp_path):
         guard.count_rows(path)
 
 
+@pytest.mark.parametrize("override", ["0", "1"])
+def test_previous_csv_propagates_read_error(tmp_path, monkeypatch, override):
+    path = tmp_path / "prices.csv"
+    path.mkdir()
+    monkeypatch.setenv("HPTHUB_ALLOW_SHRINK", override)
+    with pytest.raises(IsADirectoryError):
+        guard.PreviousCSV(path).frame
+
+
 def test_previous_csv_rejects_compressed_target_at_construction(tmp_path):
     path = tmp_path / "prices.csv"
     path.symlink_to("prices.csv.gz")

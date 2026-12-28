@@ -65,7 +65,7 @@ class PreviousCSV:
             if not self.required:
                 return pd.DataFrame()
             raise _corrupt_csv(self.path, exc, required=True) from exc
-        except (OSError, UnicodeDecodeError, pd.errors.ParserError) as exc:
+        except (UnicodeDecodeError, pd.errors.ParserError) as exc:
             if not self.required and shrink_allowed():
                 return pd.DataFrame()
             raise _corrupt_csv(self.path, exc, required=self.required) from exc
