@@ -132,42 +132,64 @@ def test_a_conflict_on_data_json_keeps_the_other_change_and_rebuilds_from_both(w
     assert "rule and data.json" in git(remote, "log", "--format=%s", "-3").splitlines()  # their commit is still there
 
 
-@pytest.mark.parametrize("failure", ["add", "diff", "commit", "unchanged"])
-def test_rebuild_errors_prevent_publication(world, failure, monkeypatch):
+def wrap_git(shim, commands):
+    real_git = shutil.which("git")
+    assert real_git is not None, "git is required for repository tests"
+    wrapper = shim / "git"
+    wrapper.write_text(f'#!/bin/sh\n{commands}\nexec "{real_git}" "$@"\n')
+    wrapper.chmod(0o755)
+
+
+def trace_after_rebuild(shim, commands=""):
+    with (shim / "python").open("a") as builder:
+        builder.write("touch .git/rebuilt\n")
+    wrap_git(shim, f'if [ -f .git/rebuilt ]; then\n  echo "$1" >> .git/rebuild-commands\n{commands}\nfi')
+
+
+@pytest.mark.parametrize("failure", ["add", "diff", "commit"])
+def test_rebuild_errors_prevent_publication(world, failure):
     remote, bot, person, shim = world
     bot_run(bot)
     write(person, "data.json", "person's catalog\n")
     git(person, "commit", "-qam", "update catalog")
     git(person, "push", "-q", "origin", "HEAD:main")
     before = git(remote, "rev-parse", "main")
-
-    builder = shim / "python"
-    build = "#!/bin/sh\n" if failure == "unchanged" else builder.read_text()
-    builder.write_text(build + "touch .git/rebuilt\n")
-    monkeypatch.setenv("REAL_GIT", shutil.which("git"))
-    wrapper = shim / "git"
-    wrapper.write_text('#!/bin/sh\n'
-                       'if [ -f .git/rebuilt ]; then\n'
-                       '  echo "$1" >> .git/rebuild-commands\n'
-                       f'  [ "$1" != "{failure}" ] || exit 2\n'
-                       'fi\nexec "$REAL_GIT" "$@"\n')
-    wrapper.chmod(0o755)
+    trace_after_rebuild(shim, f'[ "$1" != "{failure}" ] || exit 2')
 
     result = push(bot, shim)
     commands = (bot / ".git/rebuild-commands").read_text().splitlines()
-    if failure == "unchanged":
-        assert result.returncode == 0, result.stderr
-        assert "commit" not in commands
-        assert git(remote, "show", "main:data/discovery/domains.csv") == "domain\nbot crawl"
-    else:
-        assert failure in commands
-        assert result.returncode != 0, commands
-        index = [] if failure == "add" else ["--cached"]
-        assert git(bot, "diff", *index, "--name-only", "--", "data.json") == "data.json"
-        assert "finish the rebuild before retrying" in result.stderr
-        assert commands[-1] == failure
-        assert "push" not in commands
-        assert git(remote, "rev-parse", "main") == before
+    assert result.returncode != 0, commands
+    assert commands[-1] == failure
+    assert "push" not in commands
+    assert git(remote, "rev-parse", "main") == before
+    index = [] if failure == "add" else ["--cached"]
+    assert git(bot, "diff", *index, "--name-only", "--", "data.json") == "data.json"
+    assert "finish the rebuild before retrying" in result.stderr
+
+
+def test_unchanged_rebuild_pushes_without_committing(world):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    write(person, "data/registry/rules.csv", "rule\nnew rule\n")
+    generated = {
+        "data.json": "built from: 1,Bot name;|new rule;",
+        "CATALOG.md": "catalog 1,Bot name;",
+        "data/catalog.csv": "catalog 1,Bot name;|new rule;",
+        "data/ccn_ein.csv": "ein 1,Bot name;|new rule;",
+    }
+    for path, content in generated.items():
+        write(person, path, content + "\n")
+    git(person, "commit", "-qam", "current catalog")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    trace_after_rebuild(shim)
+
+    result = push(bot, shim)
+    assert result.returncode == 0, result.stderr
+    commands = (bot / ".git/rebuild-commands").read_text().splitlines()
+    assert "commit" not in commands
+    assert git(remote, "show", "main:data/discovery/domains.csv") == "domain\nbot crawl"
+    for path, content in generated.items():
+        assert git(remote, "show", f"main:{path}") == content
 
 
 def test_a_change_to_a_file_the_bot_did_not_touch_is_never_undone(world):
@@ -219,11 +241,7 @@ def test_failed_conflict_resolution_aborts_rebase(world, command, path):
     write(person, path, "person edit\n")
     git(person, "commit", "-qam", "person edit")
     git(person, "push", "-q", "origin", "HEAD:main")
-    real_git = shutil.which("git")
-    assert real_git is not None, "git is required for repository tests"
-    wrapper = shim / "git"
-    wrapper.write_text(f'#!/bin/sh\n[ "$1" != "{command}" ] || exit 2\nexec "{real_git}" "$@"\n')
-    wrapper.chmod(0o755)
+    wrap_git(shim, f'if [ "$1" = "{command}" ] && [ ! -f .git/failed ]; then touch .git/failed; exit 2; fi')
     assert push(bot, shim).returncode != 0
     assert git(remote, "rev-parse", "main") == git(person, "rev-parse", "HEAD")
     assert git(bot, "symbolic-ref", "--short", "HEAD") == "main"
