@@ -3,10 +3,11 @@
 # /dev/ (the development version, updated continuously). Nothing is duplicated in the repository:
 # prod is only a branch pointing at an older commit of main. Run from the repository root.
 set -euo pipefail
-rm -rf _site _prod
+rm -rf _site
 mkdir -p _site
 if git fetch -q --depth=1 origin prod:refs/remotes/origin/prod 2>/dev/null; then
-  git worktree add -q --detach _prod origin/prod
+  git worktree add -q --force --detach _prod origin/prod
+  trap 'git worktree remove --force _prod' EXIT
   PROD=_prod
 else
   echo "no prod branch yet: publishing main as prod too"
@@ -34,5 +35,4 @@ for p in pathlib.Path("_site/dev").glob("*.html"):
     s = re.sub(r"(<body[^>]*>)", r"\1" + banner, s, count=1)
     p.write_text(s)
 P
-[ "$PROD" = _prod ] && git worktree remove --force _prod
 echo "prod: $(git rev-parse --short origin/prod 2>/dev/null || git rev-parse --short HEAD)  dev: $(git rev-parse --short HEAD)"
