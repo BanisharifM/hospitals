@@ -2,6 +2,7 @@ import csv
 import re
 
 import pandas as pd
+import pytest
 
 from hpthub import hpttxt, registry
 from hpthub.discover import access_issue, match, mrf_format, name_score
@@ -821,6 +822,13 @@ def test_invalid_byte_does_not_change_valid_utf8_text():
     assert http.decode_text(name.encode() + b"\n\xff") == name + "\n\ufffd"
     assert http.decode_text(b"\xef\xbb\xbfA\xff") == "A\ufffd"
     assert http.decode_text("Hôpital d’été".encode("cp1252")) == "Hôpital d’été"
+
+
+@pytest.mark.parametrize("name", ["Hôpital Â®", "ST. RENÉ’S – Hôpital"])
+def test_cp1252_with_incidental_utf8_sequences(name):
+    from hpthub import http
+
+    assert http.decode_text(name.encode("cp1252")) == name
 
 
 def test_a_header_cut_inside_a_character_preserves_earlier_text():

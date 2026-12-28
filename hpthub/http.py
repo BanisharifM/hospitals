@@ -135,9 +135,13 @@ def decode_text(body: bytes, *, truncated: bool = False) -> str:
     decoder = codecs.getincrementaldecoder("utf-8")
     try:
         return decoder().decode(payload, final=not truncated)
-    except UnicodeDecodeError:
-        # A BOM or intact multibyte text is evidence for UTF8 despite a damaged byte.
-        if body.startswith(codecs.BOM_UTF8) or not payload.decode("utf-8", errors="ignore").isascii():
+    except UnicodeDecodeError as exc:
+        # Without a BOM, recover UTF8 only for an isolated bad byte after valid text.
+        # A valid byte pair elsewhere in a Windows name is not enough evidence.
+        isolated_tail = (exc.start == len(payload) - 1
+                         and payload[-2:-1].isspace()
+                         and not payload[:exc.start].isascii())
+        if body.startswith(codecs.BOM_UTF8) or isolated_tail:
             return decoder(errors="replace").decode(payload, final=not truncated)
     try:
         return body.decode("cp1252")
