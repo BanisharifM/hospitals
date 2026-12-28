@@ -41,7 +41,8 @@ function keepFocus(render, fallback) {
   render();
   if (selector) {
     const control = document.querySelector(selector);
-    (control?.disabled ? document.querySelector('[aria-current="page"][data-page]') : control || document.querySelector(fallback))?.focus();
+    const target = control?.disabled ? document.querySelector('[aria-current="page"][data-page]') : control;
+    (target || document.querySelector(fallback))?.focus();
   }
 }
 

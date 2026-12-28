@@ -31,6 +31,8 @@ test("pager arrows have stable focus targets distinct from numbered buttons", ()
     });
   };
   const mid = selectors(2);
+  assert.equal(mid[0], '[data-page="previous"]');
+  assert.equal(mid.at(-1), '[data-page="next"]');
   assert.equal(selectors(1).at(-1), mid.at(-1));
   assert.equal(selectors(3)[0], mid[0]);
   assert.equal(new Set(mid).size, mid.length);
@@ -44,5 +46,28 @@ test("pager arrows have stable focus targets distinct from numbered buttons", ()
     };
     Function("document", `${focus}; ${restore}; keepFocus(() => {}, "#q")`)(doc);
     assert.match(focused, /aria-current="page"/);
+    const query = doc.querySelector;
+    doc.querySelector = (s) => s.includes("aria-current") ? null : query(s);
+    focused = null;
+    Function("document", `${focus}; ${restore}; keepFocus(() => {}, "#q")`)(doc);
+    assert.equal(focused, "#q");
+  }
+});
+
+test("pager clicks advance, retreat and jump to a numbered page", () => {
+  const wire = homeSrc.match(/function wire\(\) \{[\s\S]*?\n\}/)[0];
+  let click;
+  const catalog = {
+    addEventListener(type, handler) { if (type === "click") click = handler; },
+    getBoundingClientRect: () => ({ top: 100 }),
+  };
+  const element = { addEventListener() {} };
+  const doc = { ...element, querySelectorAll: () => [] };
+  const view = { page: 2 };
+  Function("$", "document", "view", "update", "scrollY", `${wire}; wire()`)(
+    (s) => s === "#catalog" ? catalog : element, doc, view, () => {}, 0);
+  for (const [page, expected] of [["next", 3], ["previous", 2], ["7", 7]]) {
+    click({ target: { closest: (s) => s === "[data-page]" ? { dataset: { page } } : null } });
+    assert.equal(view.page, expected);
   }
 });
