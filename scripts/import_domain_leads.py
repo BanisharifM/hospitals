@@ -291,7 +291,7 @@ def osm(_path: str = "") -> dict[str, str]:
             matches.append((top, ccn))
         if len({c for _, c in matches}) != 1:
             continue
-        top, ccn = matches[0]
+        top, ccn = max(matches)
         it = {"osm": f"{e['type']}/{e['id']}", "name": names[0], "site": site}
         _record_match(best, ccn, top, it, doms)
     best = {c: match for c, match in best.items() if match[2]}

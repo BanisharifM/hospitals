@@ -92,8 +92,9 @@ def test_osm_abstains_on_conflicting_identity(monkeypatch, tmp_path, conflict):
     assert leads.osm() == {}
     els.reverse()
     assert leads.osm() == {}
-    els[:] = [dict(type='way', id=1, tags=dict(tags, old_name='New General'))]
+    els[:] = [dict(type='way', id=1, tags=dict(tags, old_name='New General Medical Center'))]
     assert leads.osm() == {'000001': 'newhospital.org'}
+    assert list(pd.read_csv(tmp_path / 'osm_hospitals.csv')['match_score']) == [1.0]
 
 
 @pytest.mark.parametrize('source', ['osm', 'wikidata'])
