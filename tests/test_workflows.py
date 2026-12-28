@@ -33,3 +33,7 @@ def test_no_commit_step_swallows_failure():
 ])
 def test_commit_success_fallbacks(run, bad):
     assert swallows_commit(single_run(run)) is bad
+
+
+def test_commit_in_compact_step_list():
+    assert swallows_commit("jobs:\n  job:\n    steps:\n    - uses: actions/checkout@v4\n    - run: git commit || exit 0")

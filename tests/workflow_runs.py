@@ -13,7 +13,9 @@ def blocks(lines):
         content = line.lstrip()
         if content and not content.startswith("#"):
             indent = len(line) - len(content)
-            if header is None or indent <= level:
+            if header is None or indent < level or (indent == level and (
+                header.lstrip().startswith("- ") or not content.startswith("- ")
+            )):
                 if header is not None:
                     yield header, body
                 header, level, body = line, indent, []
