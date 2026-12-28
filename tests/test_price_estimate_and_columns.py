@@ -129,3 +129,35 @@ def test_catalog_uses_domain_checked_at_crawl_date(tmp_path, monkeypatch):
     ]).to_csv(tmp_path / "data" / "discovery" / "domains.csv", index=False)
     cat = site.catalog()
     assert list(cat["checked_at"]) == ["2026-01-02"]
+
+
+def test_storage_is_independent_of_price_rates():
+    totals = site.price_totals(catalog(('xls', 1000), ('csv', 100), ('csv', '')))
+    assert totals['total_gb'] == 1.2
+    assert totals['measured_gb'] == 1.1
+    assert totals['imputed_gb'] == 0.1
+    assert totals['est_prices'] == int(200e6 / 220)
+
+
+def test_invalid_byte_counts_keep_rows_with_diagnostics(tmp_path, monkeypatch, capsys):
+    sizes = ['unknown', 'inf', 'NaN', '-1', '2048']
+    crawl_with_dates(tmp_path, monkeypatch, [''] * len(sizes))
+    path = tmp_path / 'data/discovery/hospital_mrfs.csv'
+    pd.read_csv(path, dtype=str).assign(mrf_bytes=sizes).to_csv(path, index=False)
+    assert list(site.catalog()['mrf_size_mb']) == ['', '', '', '', '0.002048']
+    messages = capsys.readouterr().err.splitlines()
+    for i, value in enumerate(sizes[:-1], 1):
+        assert any(f'{i:06d}' in msg and value in msg for msg in messages)
+
+
+@pytest.mark.parametrize('source,url,final,cell', [
+    ('Internet Archive', 'https://archive.org/dated', 'https://a.org/', '[a.org](<https://archive.org/dated>)'),
+    ('saved copy', 'snapshot:a.org', '', 'a.org (saved copy)'),
+    ('live', 'https://a.org/', 'http://a.org/file', '[a.org](<http://a.org/file>)'),
+])
+def test_markdown_identifies_actual_evidence(tmp_path, monkeypatch, source, url, final, cell):
+    crawl_with_dates(tmp_path, monkeypatch, [''])
+    pd.DataFrame([dict(domain='a.org', source=source, url=url, final_url=final)]).to_csv(
+        tmp_path / 'data/discovery/domains.csv', index=False)
+    site.build()
+    assert f'| {cell} |' in (tmp_path / 'CATALOG.md').read_text()
