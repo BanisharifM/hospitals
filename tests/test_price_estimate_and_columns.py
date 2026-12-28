@@ -104,6 +104,7 @@ def test_catalog_md_shows_the_iso_date_in_its_own_column(tmp_path, monkeypatch):
     site.build()
     lines = [line for line in (tmp_path / "CATALOG.md").read_text().splitlines() if line.startswith("|")]
     header, separator, *body = [[c.strip() for c in line.strip("|").split("|")] for line in lines]
+    assert body[0][header.index("cms-hpt.txt")] == "[a.org](<https://a.org/cms-hpt.txt>)"
     assert len(separator) == len(header)
     assert "Last updated on" in header
     assert [r[header.index("Last updated on")] for r in body] == ["2026-07-01", "2026-05-23", ""]

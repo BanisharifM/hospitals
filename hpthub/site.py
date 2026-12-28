@@ -526,6 +526,8 @@ def build() -> Path:
             txt = _md_link(r.hpt_txt_url, txt)
         elif r.hpt_txt_url.startswith("snapshot:"):
             txt += " (saved copy)"
+        elif not r.hpt_txt_url and r.hpt_txt_domain:
+            txt = _md_link(f"https://{r.hpt_txt_domain}/cms-hpt.txt", txt)
         fname = r.mrf_url.rstrip("/").split("/")[-1].split("?")[0][:40] if r.mrf_url else ""
         contact = {"True": "yes", "False": "no"}.get(str(r.has_contact), "")
         cells = [str(i), f"{r.name} (CCN {r.ccn})", f"{r.city}, {r.state}", r.beds, txt,
