@@ -487,7 +487,8 @@ def build() -> Path:
     cat["npis"] = cat["ccn"].map(npis)
     cat["npi_source"] = cat["ccn"].map(npi_src)
     cat = cat.copy()
-    cat["care_compare"] = cat["ccn"].map(care_compare_profiles()).fillna("")
+    profiles = care_compare_profiles()
+    cat["care_compare"] = cat["ccn"].map(lambda c: profiles.get(c, ""))
     cat.to_csv(ROOT / "data" / "catalog.csv", index=False)
 
     crawled = cat[cat["match_status"] != ""]
