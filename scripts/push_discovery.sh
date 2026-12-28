@@ -39,8 +39,13 @@ for i in 1 2 3 4; do
   else
     resolve_conflicts || exit 1
     python -m hpthub site || exit 1
-    git add -- $GENERATED
-    git diff --cached --quiet || git commit -m "data: rebuilt after a rebase on the latest main"
+    git add -- $GENERATED || exit 1
+    git diff --cached --quiet
+    case $? in
+      0) ;;  # nothing to commit
+      1) git commit -m "data: rebuilt after a rebase on the latest main" || exit 1 ;;
+      *) exit 1 ;;
+    esac
     git push && exit 0
   fi
   git rebase --abort 2>/dev/null

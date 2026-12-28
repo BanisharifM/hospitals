@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -129,6 +130,41 @@ def test_a_conflict_on_data_json_keeps_the_other_change_and_rebuilds_from_both(w
     assert git(bot, "status", "--short", "--untracked-files=no") == ""  # nothing the rebuild wrote is left unstaged
     assert not re.search(r"^(<<<<<<<|>>>>>>>)", show("data.json"), re.M)
     assert "rule and data.json" in git(remote, "log", "--format=%s", "-3").splitlines()  # their commit is still there
+
+
+@pytest.mark.parametrize("failure", ["add", "diff", "commit", "unchanged"])
+def test_rebuild_errors_prevent_publication(world, failure, monkeypatch):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    write(person, "data.json", "person's catalog\n")
+    git(person, "commit", "-qam", "update catalog")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    before = git(remote, "rev-parse", "main")
+
+    builder = shim / "python"
+    build = "#!/bin/sh\n" if failure == "unchanged" else builder.read_text()
+    builder.write_text(build + "touch .git/rebuilt\n")
+    monkeypatch.setenv("REAL_GIT", shutil.which("git"))
+    wrapper = shim / "git"
+    wrapper.write_text('#!/bin/sh\n'
+                       'if [ -f .git/rebuilt ]; then\n'
+                       '  echo "$1" >> .git/rebuild-commands\n'
+                       f'  [ "$1" != "{failure}" ] || exit 2\n'
+                       'fi\nexec "$REAL_GIT" "$@"\n')
+    wrapper.chmod(0o755)
+
+    result = push(bot, shim)
+    commands = (bot / ".git/rebuild-commands").read_text().splitlines()
+    if failure == "unchanged":
+        assert result.returncode == 0, result.stderr
+        assert "commit" not in commands
+        assert git(remote, "show", "main:data/discovery/domains.csv") == "domain\nbot crawl"
+    else:
+        assert failure in commands
+        assert result.returncode != 0, commands
+        assert commands[-1] == failure
+        assert "push" not in commands
+        assert git(remote, "rev-parse", "main") == before
 
 
 def test_a_change_to_a_file_the_bot_did_not_touch_is_never_undone(world):
