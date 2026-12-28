@@ -4,8 +4,9 @@
 # prod is only a branch pointing at an older commit of main. Run from the repository root.
 set -euo pipefail
 rm -rf _site _prod
-mkdir -p _site
-if git fetch -q --depth=1 origin prod:refs/remotes/origin/prod 2>/dev/null; then
+prod_ref=$(git ls-remote --heads origin refs/heads/prod)
+if [ -n "$prod_ref" ]; then
+  git fetch --depth=1 origin refs/heads/prod:refs/remotes/origin/prod
   git worktree add -q --detach _prod origin/prod
   PROD=_prod
 else
