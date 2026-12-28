@@ -113,9 +113,24 @@ def test_regional_scope_survives_a_system_rename(tmp_path, monkeypatch):
 def test_unscoped_rules_with_broad_first_matches():
     multistate = {
         "AdventHealth", "Adventist Health", "Ascension", "Aspirus", "Atrium Health", "Avera",
-        "Banner Health", "Baptist Memorial", "Bon Secours", "CHRISTUS Health", "CHS",
+        "Banner Health", "Baptist Memorial", "Bon Secours", "CHRISTUS Health",
         "HCA Healthcare", "Intermountain Health", "Kaiser Permanente", "Mayo Clinic",
         "Ochsner", "PeaceHealth", "SSM Health", "Sanford",
+    }
+    # Bound existing regional and mixed rules without treating their current
+    # matches as verified affiliations or exempting them nationwide.
+    observed_states = {
+        "Ascension Illinois": {"IL", "MA", "WI"},
+        "Bon Secours Mercy Health": {"KY", "ND", "OH", "WI"},
+        "CHS": {"AL", "AR", "IN", "MS", "TX"},
+        "CommonSpirit": {"AR", "AZ", "CA", "IA", "ND", "NE", "NV", "TX"},
+        "Johns Hopkins": {"DC", "FL", "MD"},
+        "Mercy": {"AR", "MO", "OK"},
+        "Parkview": {"CA", "IN", "TX"},
+        "Providence": {"AK", "CA", "MT", "NE", "OR", "WA"},
+        "Tenet": {"AZ", "CA", "IL", "TX"},
+        "Trinity Health": {"CT", "DE", "IN", "MA", "MI"},
+        "UnityPoint": {"IA", "IL", "ND", "WI"},
     }
     states = defaultdict(set)
     rules = load_system_rules()
@@ -127,7 +142,11 @@ def test_unscoped_rules_with_broad_first_matches():
             key = f"{row['name']} {row['state']}"
             for pattern, _, system in rules:
                 if pattern.search(key):
-                    if system not in multistate and "(?-i:" not in pattern.pattern:
-                        states[pattern.pattern].add(row["state"])
+                    if system not in multistate:
+                        states[system, pattern.pattern].add(row["state"])
                     break
-    assert not {p: sorted(s) for p, s in states.items() if len(s) > 2}
+    for (system, pattern), matched in states.items():
+        if system in observed_states:
+            assert matched <= observed_states[system], (system, pattern, matched - observed_states[system])
+        else:
+            assert len(matched) <= 2, (system, pattern, sorted(matched))
