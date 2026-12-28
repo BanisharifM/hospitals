@@ -90,22 +90,34 @@ def test_a_ccn_with_and_without_its_leading_zero_is_a_duplicate():
     assert "Invalid CCN: 50438" in errors
 
 
-def test_every_ccn_in_the_registry_files_has_a_valid_shape():
-    root = Path(__file__).resolve().parent.parent
-    # Only the unchanged published snapshots may contain their existing malformed CCNs.
-    legacy = {
-        "ccn_npi.csv": "8a8ea5c23af601f8fba30dab814f1bc36fef504224e1f6c512a86d5242972a07",
-        "hospital_owners.csv": "6dff1ed09c5b665a7aedd27431b5207322c3955498173d6df3caaa58aac2df30",
-        "domain_leads.csv": "f31d3d90cec4bbe08a53a09a84f072366cfc0c36673a8bffbad9e5260cccbec1",
-    }
-    for path in (root / "data" / "registry").glob("*.csv"):
-        with path.open(encoding="utf-8-sig") as f:
-            rows = csv.DictReader(f)
-            if "ccn" not in rows.fieldnames:
-                continue
-            bad = [r["ccn"] for r in rows if not CCN_PATTERN.fullmatch(r["ccn"])]
-        if bad:
-            assert sha256(path.read_bytes()).hexdigest() == legacy.get(path.name), (path.name, bad[:5])
+def invalid_registry_ccns(path):
+    with path.open(encoding="utf-8-sig") as f:
+        rows = csv.DictReader(f)
+        if "ccn" not in (rows.fieldnames or ()):
+            return []
+        return [r["ccn"] for r in rows if not CCN_PATTERN.fullmatch(r["ccn"])]
+
+
+@pytest.mark.parametrize("path", sorted((Path(__file__).resolve().parents[1] / "data/registry").glob("*.csv")),
+                         ids=lambda path: path.name)
+def test_every_ccn_in_the_registry_files_has_a_valid_shape(path):
+    bad = invalid_registry_ccns(path)
+    if bad:
+        # Only these exact published snapshots have a known failure pending refresh.
+        legacy = {
+            "ccn_npi.csv": "8a8ea5c23af601f8fba30dab814f1bc36fef504224e1f6c512a86d5242972a07",
+            "hospital_owners.csv": "6dff1ed09c5b665a7aedd27431b5207322c3955498173d6df3caaa58aac2df30",
+            "domain_leads.csv": "f31d3d90cec4bbe08a53a09a84f072366cfc0c36673a8bffbad9e5260cccbec1",
+        }
+        if sha256(path.read_bytes()).hexdigest() == legacy.get(path.name):
+            pytest.xfail(f"{path.name} contains {len(bad)} malformed published CCNs, including {bad[0]}")
+    assert not bad, (path.name, bad[:5])
+
+
+def test_registry_shape_check_accepts_file_without_a_header(tmp_path):
+    path = tmp_path / "empty.csv"
+    path.touch()
+    assert invalid_registry_ccns(path) == []
 
 
 def test_domain_registry_has_no_unmatched_ccns():
