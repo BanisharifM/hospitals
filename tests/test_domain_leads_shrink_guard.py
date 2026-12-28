@@ -106,3 +106,19 @@ def test_refresh_replaces_only_leads_for_the_matched_source(monkeypatch, tmp_pat
         assert {r["ccn"] for r in rows if r["source"] == src} == {r["ccn"] for r in csv.DictReader(f)}
     assert rows == [{"ccn": "000001", "domains": "example.org", "source": src},
                     {"ccn": "000002", "domains": "keep.org", "source": other}]
+
+
+def test_tpafs_import_preserves_leads_missing_from_input(monkeypatch, tmp_path):
+    from scripts import import_domain_leads as importer
+
+    leads = tmp_path / "domain_leads.csv"
+    leads.write_text("ccn,domains,source\n000001,keep.org,tpafs\n")
+    source = tmp_path / "input.csv"
+    source.write_text("ccn,machine_readable_page\n000002,https://new.org\n")
+    monkeypatch.setattr(importer, "REG_DIR", tmp_path)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "tpafs", str(source)])
+
+    importer.main()
+
+    with leads.open() as f:
+        assert list(csv.reader(f))[1:] == [["000001", "keep.org", "tpafs"], ["000002", "new.org", "tpafs"]]
