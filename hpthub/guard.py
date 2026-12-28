@@ -76,7 +76,7 @@ class PreviousCSV:
 def _count_records(path: Path, lines: Iterable[str]) -> int:
     limit = csv.field_size_limit(CSV_FIELD_LIMIT)
     try:
-        return max(0, sum(1 for _ in csv.reader(lines, strict=True)) - 1)
+        return max(0, sum(1 for row in csv.reader(lines, strict=True) if row) - 1)
     except (csv.Error, UnicodeDecodeError) as exc:
         raise _corrupt_csv(path, exc) from exc
     finally:

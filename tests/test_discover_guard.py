@@ -70,12 +70,18 @@ def test_reads_each_guarded_file_once(crawl, tmp_path, monkeypatch, stage, overr
     assert list(reads.values()) == expected
 
 
-@pytest.mark.parametrize("extra,reason", [("\n" * 20, "committed file has 70"),
-                                          ('"field"junk\n', "cannot parse committed CSV")])
-def test_domain_baseline_counts_blank_records_and_requires_strict_csv(crawl, tmp_path, extra, reason):
+def test_blank_lines_do_not_inflate_baseline(crawl, tmp_path):
+    path = tmp_path / NAMES[0]
+    with path.open("a") as previous:
+        previous.write("\n" * 20)
+    assert guard.count_rows(path) == guard.PreviousCSV(path).count_rows() == 50
+    discover.run(head=True)
+
+
+def test_domain_baseline_requires_strict_csv(crawl, tmp_path):
     with (tmp_path / NAMES[0]).open("a") as previous:
-        previous.write(extra)
-    with pytest.raises(SystemExit, match=reason):
+        previous.write('"field"junk\n')
+    with pytest.raises(SystemExit, match="cannot parse committed CSV"):
         discover.run(head=True)
 
 
