@@ -132,14 +132,16 @@ def main() -> None:
         for (c, n), name in sorted(npis.items()):
             w.writerow([c, n, name])
     print(f"{len(npis)} CCN-NPI pairs for {len({c for c, _ in npis})} CCNs -> {NPI_OUT}")
-    out = []
+    unique = {}
     for r in own:
         if col(r, "TYPE - OWNER") != "O":
             continue  # organizations only, no individuals
         for ccn in ccn_of.get(col(r, "ENROLLMENT ID"), ()):
-            out.append({"ccn": ccn, "owner": col(r, "ORGANIZATION NAME - OWNER"),
-                        "role": col(r, "ROLE TEXT - OWNER"), "pct": col(r, "PERCENTAGE OWNERSHIP"),
-                        "for_profit": col(r, "FOR PROFIT - OWNER")})
+            row = {"ccn": ccn, "owner": col(r, "ORGANIZATION NAME - OWNER"),
+                   "role": col(r, "ROLE TEXT - OWNER"), "pct": col(r, "PERCENTAGE OWNERSHIP"),
+                   "for_profit": col(r, "FOR PROFIT - OWNER")}
+            unique[tuple(row.values())] = row
+    out = unique.values()
     print(f"{len(out)} organization owner rows for {len({o['ccn'] for o in out})} CCNs")
 
     # Public companies that own US hospitals, matched by owner name. Each links to its SEC EDGAR

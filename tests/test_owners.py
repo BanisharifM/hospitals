@@ -18,6 +18,7 @@ def test_only_corroborated_suffixes_join_both_outputs(tmp_path, monkeypatch, cap
         ("07001001", "BRIDGEPORT HOSPITAL INC", "070010"),
         ("200039A", "MAINEGENERAL MEDICAL CENTER", "200039"),
         ("070010001", "Bridgeport Hospital", "070010"),
+        ("070010", "Bridgeport Hospital", "070010"),
         ("194087A", "Allegiance Health Center Of Ruston", None),
         ("99999901", "Bridgeport Hospital", None),
         ("22S083A", "Needham Unit", None),
@@ -31,6 +32,10 @@ def test_only_corroborated_suffixes_join_both_outputs(tmp_path, monkeypatch, cap
                     "ENROLLMENT ID": str(i)} for i, (c, name, _) in enumerate(cases)]
     owner_rows = [{"TYPE - OWNER": "O", "ENROLLMENT ID": str(i), "ORGANIZATION NAME - OWNER": str(i)}
                   for i in range(len(cases))]
+    for enrollment, role in [("070010", "Parent"), ("07001001", "Parent"), ("07001001", "Manager")]:
+        eid = next(r["ENROLLMENT ID"] for r in enrollments if r["CCN"] == enrollment)
+        owner_rows.append({"TYPE - OWNER": "O", "ENROLLMENT ID": eid,
+                           "ORGANIZATION NAME - OWNER": "Shared owner", "ROLE TEXT - OWNER": role})
     monkeypatch.setattr(owners, "ROOT", tmp_path)
     monkeypatch.setattr(owners, "OUT", registry / "hospital_owners.csv")
     monkeypatch.setattr(owners, "NPI_OUT", registry / "ccn_npi.csv")
@@ -44,8 +49,9 @@ def test_only_corroborated_suffixes_join_both_outputs(tmp_path, monkeypatch, cap
         assert sorted((r["ccn"], r["npi"]) for r in csv.DictReader(f)) == sorted(
             (expected, enrollments[i]["NPI"]) for i, (_, _, expected) in enumerate(cases) if expected)
     with owners.OUT.open() as f:
-        assert sorted((r["ccn"], r["owner"]) for r in csv.DictReader(f)) == sorted(
-            (expected, str(i)) for i, (_, _, expected) in enumerate(cases) if expected)
+        expected_owners = [(expected, str(i), "") for i, (_, _, expected) in enumerate(cases) if expected]
+        expected_owners.extend(("070010", "Shared owner", role) for role in ("Manager", "Parent"))
+        assert sorted((r["ccn"], r["owner"], r["role"]) for r in csv.DictReader(f)) == sorted(expected_owners)
     log = capsys.readouterr().out
     for ccn, _, expected in cases:
         if ccn and expected is None:
