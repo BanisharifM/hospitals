@@ -248,7 +248,7 @@ def price_totals(cat: pd.DataFrame) -> dict:
         eligible["mrf_size_mb"], errors="coerce"
     )
 
-    fmt = eligible["mrf_format"].astype(str).str.lower()
+    fmt = eligible["mrf_format"].astype("string").str.lower().replace("", pd.NA)
 
     est = {"low": 0.0, "mid": 0.0, "high": 0.0}
     imputed = size.groupby(fmt).transform("median").where(size.isna(), 0).fillna(0)

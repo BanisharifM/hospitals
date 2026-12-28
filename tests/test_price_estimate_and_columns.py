@@ -161,3 +161,9 @@ def test_markdown_identifies_actual_evidence(tmp_path, monkeypatch, source, url,
         tmp_path / 'data/discovery/domains.csv', index=False)
     site.build()
     assert f'| {cell} |' in (tmp_path / 'CATALOG.md').read_text()
+
+
+def test_missing_format_does_not_supply_an_imputation_group():
+    totals = site.price_totals(catalog(('', 1000), ('', '')))
+    assert totals['imputed_gb'] == 0
+    assert totals['total_gb'] == 1
