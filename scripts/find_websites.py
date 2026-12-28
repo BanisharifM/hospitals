@@ -105,19 +105,22 @@ _FETCH_POOL = ThreadPoolExecutor(max_workers=_FETCH_LIMIT)
 _FETCH_SLOTS = BoundedSemaphore(_FETCH_LIMIT)
 
 
+class FetchCapacityError(RuntimeError):
+    pass
+
+
 def _get(sess, url: str, max_bytes: int):
-    deadline = time.monotonic() + _FETCH_SECONDS
     if not _FETCH_SLOTS.acquire(timeout=_FETCH_SECONDS):
-        return None
+        raise FetchCapacityError("Timed out waiting for fetch capacity")
     try:
         fut = _FETCH_POOL.submit(http.fetch_text, sess, url, max_bytes=max_bytes, timeout=15)
-    except RuntimeError:
+    except BaseException:
         _FETCH_SLOTS.release()
         raise
     # The caller can time out before the underlying request finishes.
     fut.add_done_callback(lambda _: _FETCH_SLOTS.release())
     try:
-        return fut.result(timeout=max(0, deadline - time.monotonic()))
+        return fut.result(timeout=_FETCH_SECONDS)
     except TimeoutError:
         return None
 
@@ -281,6 +284,8 @@ def main():
         for i, fut in enumerate(as_completed(futs, timeout=a.minutes * 60), 1):
             try:
                 r = fut.result()
+            except FetchCapacityError:
+                raise
             except Exception as e:  # one bad website must not stop the run
                 print(f"  {futs[fut]}: {e}")
                 r = None
@@ -290,7 +295,8 @@ def main():
                 print(f"  {i}/{len(futs)} hospitals checked, {len(found)} found ({time.time() - t0:.0f}s)", flush=True)
     except TimeoutError:
         print(f"time limit reached; {sum(f.done() for f in futs)}/{len(futs)} hospitals checked")
-    ex.shutdown(wait=False, cancel_futures=True)
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
     print(f"{len(found)} websites found and verified")
 
     ev = REG_DIR / "inferred_websites.csv"
