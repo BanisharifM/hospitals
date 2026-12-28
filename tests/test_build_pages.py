@@ -33,6 +33,22 @@ def build(repo):
     return subprocess.run(["bash", ROOT / "scripts/build_pages.sh"], cwd=repo, capture_output=True, text=True)
 
 
+@pytest.mark.parametrize("rollback", [True, False])
+def test_fetch_updates_cached_prod(checkout, rollback):
+    repo, remote = checkout
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-am", "main")
+    (repo / "index.html").write_text("latest")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-am", "latest")
+    git(repo, "update-ref", "refs/remotes/origin/prod", "HEAD" if rollback else "HEAD~2")
+    if rollback:
+        git(repo, "--git-dir", str(remote), "branch", "prod", "main")
+    else:
+        git(repo, "--git-dir", str(remote), "fetch", str(repo), "HEAD:refs/heads/prod")
+    result = build(repo)
+    assert result.returncode == 0, result.stderr
+    assert (repo / "_site/index.html").read_text() == ("promoted" if rollback else "latest")
+
+
 @pytest.mark.parametrize("has_prod", [False, True])
 def test_stable_index_comes_from_prod_when_present(checkout, has_prod):
     repo, remote = checkout
@@ -59,5 +75,7 @@ def test_remote_failure_stops_before_build(checkout, failure):
     result = build(repo)
     assert result.returncode != 0
     assert result.stderr.strip()
+    if failure == "fetch":
+        assert "prod.lock" in result.stderr
     assert FALLBACK not in result.stdout
     assert not (repo / "_site").exists()

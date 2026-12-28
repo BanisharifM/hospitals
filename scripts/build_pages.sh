@@ -6,7 +6,7 @@ set -euo pipefail
 rm -rf _site _prod
 prod_ref=$(git ls-remote --heads origin refs/heads/prod)
 if [ -n "$prod_ref" ]; then
-  git fetch --depth=1 origin refs/heads/prod:refs/remotes/origin/prod
+  git fetch --depth=1 origin +refs/heads/prod:refs/remotes/origin/prod
   git worktree add -q --detach _prod origin/prod
   PROD=_prod
 else
