@@ -813,3 +813,12 @@ def test_price_totals_ignores_missing_urls():
     assert totals["hospitals_with_files"] == 0
     assert totals["broken_links"] == 0
     assert totals["est_prices"] == 0
+
+
+def test_bomless_byte_order_uses_the_whole_sample():
+    from hpthub.http import decode_text
+    text = "\u2014\nlocation-name: A\nmrf-url: https://a.org/fees.csv"
+    for enc in ("utf-16-le", "utf-16-be"):
+        assert decode_text(text.encode(enc)) == text
+    ambiguous = b"A\0\0B" * 4
+    assert decode_text(ambiguous) == ambiguous.decode("ascii")
