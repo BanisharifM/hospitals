@@ -75,7 +75,8 @@ def _is_host_and_path(value: str) -> bool:
 
 def _has_host(url: str) -> bool:
     try:
-        return bool(urlsplit(url).hostname)
+        parts = urlsplit(url)
+        return bool(parts.hostname) and parts.port != 0
     except ValueError:  # e.g. an unbalanced [ in the host
         return False
 
@@ -95,7 +96,7 @@ def _web_url(value: str, key: str, issues: list[str]) -> str:
     if sep and scheme.lower() in ("http", "https"):
         if _has_host(value):
             return value
-        issues.append(f"{key} has no host; dropped {value[:80]!r}")
+        issues.append(f"{key} has no valid host or port; dropped {value[:80]!r}")
         return ""
     mistyped = _MISTYPED_SCHEME.fullmatch(value)
     if mistyped and _is_host_and_path(mistyped.group(2)):
@@ -273,9 +274,9 @@ def _norm_key(raw: str) -> str | None:
     return _KEY_ALIASES.get(k) or _KEY_ALIASES.get(k.replace("-", "_"))
 
 
-def _is_double_spaced(lines: list[str]) -> bool:
+def _is_double_spaced(lines: list[str], fields: list[list[tuple[str, str]]]) -> bool:
     """True when nearly every field is followed by a blank line (blank lines then say nothing about entries)."""
-    field_lines = [i for i, line in enumerate(lines) if line and not line.startswith("#") and _fields(line)]
+    field_lines = [i for i, pairs in enumerate(fields) if pairs]
     if len(field_lines) < 2:
         return False
     blank_after = sum(1 for i in field_lines[:-1] if i + 1 < len(lines) and not lines[i + 1])
@@ -334,17 +335,17 @@ def parse(text: str) -> HptFile:
 
     unknown = set()
     lines = [raw_line.strip() for raw_line in text.splitlines()]
-    double_spaced = _is_double_spaced(lines)
+    fields = [_fields(line) if line and not line.startswith("#") else [] for line in lines]
+    double_spaced = _is_double_spaced(lines, fields)
     last, after_blank = -1, False  # position of the last key read in the CMS field order, and whether a blank line followed it
-    for line in lines:
-        if not line or line.startswith("#"):
-            if not line:
-                if double_spaced:
-                    after_blank = True
-                else:
-                    flush()
+    for line, pairs in zip(lines, fields):
+        if not line:
+            if double_spaced:
+                after_blank = True
+            else:
+                flush()
             continue
-        for raw_key, value in _fields(line):
+        for raw_key, value in pairs:
             key = _norm_key(raw_key)
             if key is None:
                 unknown.add(raw_key.strip().lower())

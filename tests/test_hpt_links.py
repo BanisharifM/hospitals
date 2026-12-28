@@ -49,6 +49,7 @@ def test_a_mistyped_scheme_is_repaired(value, expected):
     "readme.md", "prices.csv", "x.y", "a", "x.csv?download=1", "x.json#a", "standardcharges.zip",
     "hospital-standardcharges.csv", "N/A", "TBD", "see website", "-", "#", "www.a.org:/x", "https:a", "http:8080/x",
     "www.ex\u017fample.org/x", "\uff57\uff57\uff57.a.org/x",
+    "https://a.org:70000/p", "http://a.org:0/x", "https://a.org:abc/x",
     "https://?", "https://@", "https://:443", "https:///www.a.org", "x.ashx", "x.docx", "a.org:0/x",
     "a.org/\u202eevil", "a.org/\u200bx", "a" * 64 + ".org/x",
 ])

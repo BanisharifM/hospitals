@@ -329,3 +329,12 @@ def test_spellings_that_were_already_read_still_are():
         value = "https://a.org/x" if field in (1, 2) else "value"
         got, f = parsed(f"{key}: {value}\n")
         assert got[0][field] == value and f.issues == [], key
+
+
+def test_field_lines_are_scanned_once(monkeypatch):
+    seen = []
+    fields = hpttxt._fields
+    monkeypatch.setattr(hpttxt, "_fields", lambda line: seen.append(line) or fields(line))
+    lines = ["location-name: A", "", "# comment", "mrf-url: https://a.org/rates"]
+    assert hpttxt.parse("\n".join(lines)).entries[0].mrf_url == "https://a.org/rates"
+    assert seen == [lines[0], lines[3]]
