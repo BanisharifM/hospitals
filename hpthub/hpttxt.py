@@ -27,7 +27,7 @@ from dataclasses import dataclass, field, asdict
 from urllib.parse import unquote, urlsplit
 
 KNOWN_KEYS = ("location-name", "source-page-url", "mrf-url", "contact-name", "contact-email")
-REQUIRED_KEYS = ("location-name", "source-page-url", "mrf-url", "contact-name", "contact-email")
+REQUIRED_KEYS = KNOWN_KEYS
 
 _KEY_ALIASES = {
     "location_name": "location-name",
