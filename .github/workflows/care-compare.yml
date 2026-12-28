@@ -26,9 +26,13 @@ jobs:
           UA="hpt-hub/0.1 (+https://github.com/Moqri-Lab/hospitals)"
           for p in $SAMPLE; do
             u="https://www.medicare.gov/care-compare/details/$p"
-            curl -sS -o /dev/null -A "$UA" --max-time 60 -w "$p -> %{http_code} %{redirect_url}\n" "$u" || true
-            curl -sSL -o page.html -A "$UA" --max-time 60 -w "  followed -> %{http_code} %{url_effective}\n" "$u" || true
-            grep -o "<title>[^<]*</title>" page.html | head -1 || true
+            curl -sS -o /dev/null -A "$UA" --max-time 60 -w "$p -> %{http_code} %{redirect_url}\n" "$u" || echo "Request failed before following redirects: $u"
+            rm -f page.html
+            if curl -fsSL -o page.html -A "$UA" --max-time 60 -w "  followed -> %{http_code} %{url_effective}\n" "$u"; then
+              grep -o "<title>[^<]*</title>" page.html | head -1 || true
+            else
+              echo "Request failed: $u"
+            fi
           done
       - name: Commit results
         run: |

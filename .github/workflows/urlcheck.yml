@@ -21,13 +21,16 @@ jobs:
           EINS: ${{ inputs.eins }}
           TPL: ${{ inputs.templates }}
         run: |
-          set +e
           UA="hpt-hub/0.1 (+https://github.com/Moqri-Lab/hospitals)"
           for t in $TPL; do for e in $EINS; do
             u=${t//\{ein\}/$e}; u=${u//\{ein2\}/${e:0:2}-${e:2}}
-            r=$(curl -sSL -o p.html -A "$UA" --max-time 40 -w "%{http_code} %{url_effective}" "$u" 2>&1)
-            ti=$(grep -o "<title>[^<]*</title>" p.html | head -1 | cut -c1-110)
-            hit=$(grep -c -e "$e" -e "${e:0:2}-${e:2}" p.html)
-            echo "RES $u -> $r | $ti | ein mentions: $hit | bytes $(wc -c < p.html)"
-            grep -q "<html" p.html || { echo "BODY $(head -c 3000 p.html)"; }
+            rm -f p.html
+            if r=$(curl -fsSL -o p.html -A "$UA" --max-time 40 -w "%{http_code} %{url_effective}" "$u" 2>&1); then
+              ti=$(grep -o "<title>[^<]*</title>" p.html | head -1 | cut -c1-110 || true)
+              hit=$(grep -c -e "$e" -e "${e:0:2}-${e:2}" p.html || true)
+              echo "RES $u -> $r | $ti | ein mentions: $hit | bytes $(wc -c < p.html)"
+              grep -q "<html" p.html || { echo "BODY $(head -c 3000 p.html)"; }
+            else
+              echo "Request failed: $u ($r)"
+            fi
           done; done

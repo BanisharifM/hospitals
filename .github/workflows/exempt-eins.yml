@@ -27,8 +27,12 @@ jobs:
           for e in $SAMPLE; do
             case "$e" in ""|*[!0-9]*) echo "skipping $e: not digits"; continue;; esac
             for id in "$e" "$((10#$e))"; do
-              curl -sS -o page.html -A "$UA" --max-time 60 -w "$id -> %{http_code} %{redirect_url}\n" "https://projects.propublica.org/nonprofits/organizations/$id" || true
-              grep -o "<title>[^<]*</title>" page.html | head -1 || true
+              rm -f page.html
+              if curl -fsS -o page.html -A "$UA" --max-time 60 -w "$id -> %{http_code} %{redirect_url}\n" "https://projects.propublica.org/nonprofits/organizations/$id"; then
+                grep -o "<title>[^<]*</title>" page.html | head -1 || true
+              else
+                echo "Request failed: $id"
+              fi
             done
           done
       - name: Commit results
