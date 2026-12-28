@@ -92,7 +92,7 @@ def catalog() -> pd.DataFrame:
     # campuses = distinct cms-hpt.txt location names attached to the CCN
     locs = reg[reg["location_name"] != ""].groupby("ccn")["location_name"].apply(
         lambda s: len({x.strip() for v in s for x in v.split(";") if x.strip()}))
-    reg["n_campuses"] = reg["ccn"].map(locs).fillna("").map(lambda v: str(int(v)) if v != "" else "")
+    reg["n_campuses"] = reg["ccn"].map(locs).map(lambda v: str(int(v)) if pd.notna(v) else "")
     if "mrf_bytes" in reg.columns:
         ok = [plausible_size(float(b) if b not in ("", None) else None, ct)
               for b, ct in zip(reg["mrf_bytes"], reg.get("mrf_content_type", [""] * len(reg)))]
