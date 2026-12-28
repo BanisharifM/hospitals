@@ -107,12 +107,6 @@ def main() -> None:
         if ccn and re.fullmatch(r"[12]\d{9}", npi):
             npis[(ccn.zfill(6), npi)] = col(r, "ORGANIZATION NAME")
     check_not_smaller(NPI_OUT, len(npis))
-    with NPI_OUT.open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["ccn", "npi", "enrolled_name"])
-        for (c, n), name in sorted(npis.items()):
-            w.writerow([c, n, name])
-    print(f"{len(npis)} CCN-NPI pairs for {len({c for c, _ in npis})} CCNs -> {NPI_OUT}")
     ccn_of: dict[str, set[str]] = {}
     for r in enr:
         ccn = col(r, "CCN", "PROVIDER CCN")
@@ -137,6 +131,12 @@ def main() -> None:
           f"{sorted({o['sec_name'] for o in out if o['sec_name']})}")
     check_not_smaller(OUT, len(out))
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    with NPI_OUT.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["ccn", "npi", "enrolled_name"])
+        for (c, n), name in sorted(npis.items()):
+            w.writerow([c, n, name])
+    print(f"{len(npis)} CCN-NPI pairs for {len({c for c, _ in npis})} CCNs -> {NPI_OUT}")
     cols = ["ccn", "owner", "role", "pct", "for_profit", "sec_name"]
     with OUT.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols)

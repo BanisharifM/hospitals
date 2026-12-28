@@ -177,7 +177,7 @@ def test_owners_keeps_both_files_when_one_result_shrinks(monkeypatch, tmp_path, 
     npi_out = tmp_path / "ccn_npi.csv"
     owners_out = tmp_path / "hospital_owners.csv"
     npi_before = (DATASET.encode() if guarded == "ccn_npi" else
-                  b"ccn,npi,enrolled_name\r\n000001,1000000000,Test Hospital\r\n")
+                  b"ccn,npi,enrolled_name\r\n999999,1999999999,Existing Hospital\r\n")
     npi_out.write_bytes(npi_before)
     owners_out.write_text(DATASET)
     ns = runpy.run_path(str(SCRIPTS / "owners.py"), run_name="loaded_for_test")
