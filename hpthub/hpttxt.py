@@ -46,8 +46,7 @@ _KEY_ALIASES = {
     "contactemail": "contact-email",
 }
 
-_SEP = r"[-_\s\u2010-\u2015]"
-_LINE_RE = re.compile(rf"^\s*((?:[A-Za-z]|{_SEP}){{2,40}}?)\s*[:=]\s*(.*?)\s*$")
+_LINE_RE = re.compile(r"^\s*([A-Za-z_\- ]{2,40}?)\s*[:=]\s*(.*?)\s*$")
 
 
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -187,7 +186,7 @@ def drop_email_params(url: str) -> str:
     return url if (query, fragment) == (parts.query, parts.fragment) else parts._replace(query=query, fragment=fragment).geturl()
 
 
-_CONTACT_LABEL = re.compile(rf"\s*\bcontact{_SEP}*(?:name|email)\s*:.*$", re.I | re.S)
+_CONTACT_LABEL = re.compile(r"\s*\bcontact[-_ ]?(?:name|email)\s*:.*$", re.I | re.S)
 
 
 def strip_contact(text: str) -> str:
@@ -234,7 +233,7 @@ class HptFile:
 
 
 _INLINE_KEY = re.compile(
-    rf"(?<!\S)(location{_SEP}*name|source{_SEP}*page{_SEP}*url|mrf{_SEP}*url|contact{_SEP}*(?:name|email))\s*:",
+    r"(?<!\S)(location[-_ ]?name|source[-_ ]?page[-_ ]?url|mrf[-_ ]?url|contact[-_ ]?name|contact[-_ ]?email)\s*:",
     re.I,
 )
 
@@ -254,20 +253,23 @@ def _value(raw: str, more_follows: bool) -> str:
 
 def _fields(line: str) -> list[tuple[str, str]]:
     """The (key, value) pairs on one line: normally one, but some files put every field on one line."""
+    # Dash substitution preserves offsets, so values can be sliced from the original line.
+    key_line = re.sub(r"[\u2010-\u2015]", "-", line)
     # _INLINE_KEY accepts more spellings than _norm_key resolves ("source pageurl:"); those are not keys
-    hits = [h for h in _INLINE_KEY.finditer(line) if _norm_key(h.group(1))]
+    hits = [h for h in _INLINE_KEY.finditer(key_line) if _norm_key(h.group(1))]
     order = [KNOWN_KEYS.index(_norm_key(h.group(1))) for h in hits]
     # a one-line entry lists its keys in the CMS order, so key-like words inside a value do not qualify
     if len(hits) >= _INLINE_MIN_KEYS and order == sorted(set(order)) and hits[0].start() == 0:
         ends = [h.start() for h in hits[1:]] + [len(line)]
         # a ; , or | between two fields is a separator, not part of the value
         return [(h.group(1), _value(line[h.end():end], end < len(line))) for h, end in zip(hits, ends)]
-    m = _LINE_RE.match(line)
-    return [(m.group(1), m.group(2))] if m else []
+    m = _LINE_RE.match(key_line)
+    return [(m.group(1), line[m.start(2):m.end(2)])] if m else []
 
 
 def _norm_key(raw: str) -> str | None:
-    k = re.sub(rf"{_SEP}+", "-", raw.strip().lower())
+    # any run of spaces, hyphens and underscores between the words counts as one hyphen ("contact -name")
+    k = re.sub(r"[\s_-]+", "-", raw.strip().lower())
     if k in KNOWN_KEYS:
         return k
     return _KEY_ALIASES.get(k) or _KEY_ALIASES.get(k.replace("-", "_"))
