@@ -157,7 +157,7 @@ def test_reject_unsafe_resume(mock_http, tmp_path, etag, byte_range, message):
         download.download_mrf("042012", url, "a.csv")
 
     assert not (tmp_path / "a.csv").exists()
-    assert next(tmp_path.glob("*.part")).read_bytes() == b"abc"
+    assert not list(tmp_path.glob("*.part"))
     assert not list(tmp_path.glob("*.etag"))
 
 def test_416_restarts_on_next_run(mock_http):
@@ -373,3 +373,104 @@ def test_min_free_gb_option(mock_http, tmp_path):
         )
 
     assert path.read_bytes() == b"abc"
+
+def test_full_restart_reclaims_partial_before_reserving(mock_http, tmp_path, monkeypatch):
+    url = 'https://example.org/a.csv'
+    mock_http.side_effect = [response(200, b'123456', {'Content-Length': '10', 'ETag': '"old"', 'Accept-Ranges': 'bytes'}),
+                             response(200, b'0123456789', {'Content-Length': '10'})]
+    monkeypatch.setattr(download.shutil, 'disk_usage', lambda directory: SimpleNamespace(
+        free=18 - sum(p.stat().st_size for p in directory.glob('*.part'))))
+    with pytest.raises(ValueError, match='size mismatch'):
+        download.download_file(url, tmp_path / 'a.csv', {}, 5)
+    assert download.download_file(url, tmp_path / 'a.csv', {}, 5).read_bytes() == b'0123456789'
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_unresumable_failure_removes_partial(mock_http, tmp_path, interrupted):
+    reply = response(200, b'abc', {'Content-Length': '6'})
+    if interrupted:
+        def chunks(chunk_size):
+            yield b'abc'
+            raise requests.ConnectionError('connection lost')
+        reply.iter_content = chunks
+    mock_http.return_value = reply
+    with pytest.raises((ValueError, requests.ConnectionError), match='connection lost|size mismatch'):
+        download.download_file('https://example.org/a.csv', tmp_path / 'a.csv', {}, 0)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize('case', ['unchanged', 'same200', 'changed', 'credentials', 'private', 'weak', 'auth_header', 'cookie', 'redirect', 'vary', 'query', 'set_cookie', 'no_store', 'no_links'])
+def test_shared_representation_per_run(mock_http, tmp_path, monkeypatch, case):
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+    url = 'https://example.org/prices.csv'
+    if case == 'credentials':
+        url = url.replace('example.org', 'reader:secret@example.org')
+    if case == 'no_links':
+        import errno
+        def unavailable(path, source):
+            raise OSError(errno.ENOTSUP, 'hard links unavailable')
+        monkeypatch.setattr(type(tmp_path), 'hardlink_to', unavailable)
+    if case == 'query':
+        url += '?access=token'
+    if case in ('auth_header', 'cookie'):
+        sess = download.session()
+        sess.headers['Authorization' if case == 'auth_header' else 'Cookie'] = 'private'
+        monkeypatch.setattr(download, 'session', lambda: sess)
+    monkeypatch.setattr(download, 'get_mrf_urls', lambda ccn: {url: 'csv'})
+    def send(request, **kwargs):
+        if mock_http.call_count == 1:
+            reply = response(200, b'one', {'ETag': 'W/"1"' if case == 'weak' else '"1"',
+                                          'Cache-Control': 'private' if case == 'private' else 'public'})
+            if case == 'redirect':
+                reply.history = [response(302, b'', {})]
+            if case == 'set_cookie':
+                reply.headers['Set-Cookie'] = 'session=value'
+            if case == 'no_store':
+                reply.headers['Cache-Control'] = 'no-store'
+            if case == 'vary':
+                reply.headers['Vary'] = '*'
+            return reply
+        conditional = request.headers.get('If-None-Match')
+        if case in ('credentials', 'private', 'weak', 'auth_header', 'cookie', 'redirect', 'vary', 'query', 'set_cookie', 'no_store'):
+            assert not conditional
+        if case == 'same200':
+            reply = response(200, b'one', {'ETag': '"1"'})
+            def unnecessary_body(**kwargs):
+                pytest.fail('downloaded a verified representation twice')
+            reply.iter_content = unnecessary_body
+            return reply
+        if conditional == '"1"' and case in ('unchanged', 'no_links'):
+            return response(304, b'', {'ETag': '"1"'})
+        return response(200, b'two', {'ETag': '"2"'})
+    mock_http.side_effect = send
+    cli.main(['download', '--ccn', '001234', '001235', '--out', str(tmp_path)])
+    with (tmp_path / 'manifest.csv').open() as f:
+        rows = list(csv.DictReader(f))
+    assert [r['ccn'] for r in rows] == ['001234', '001235']
+    for row, content in zip(rows, [b'one', b'one' if case in ('unchanged', 'same200', 'no_links') else b'two']):
+        path, = tmp_path.glob(row['ccn'] + '_*.csv')
+        assert path.read_bytes() == content
+        assert download.calculate_sha256(path) == row['sha256']
+
+
+def test_shared_file_changed_during_validation_is_not_published(mock_http, tmp_path, monkeypatch):
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+    url = 'https://example.org/a.csv'
+    monkeypatch.setattr(download, 'get_mrf_urls', lambda ccn: {url: 'csv'})
+    def send(request, **kwargs):
+        if mock_http.call_count == 1:
+            return response(200, b'one', {'ETag': '"1"'})
+        next(tmp_path.glob('000001_*.csv')).write_bytes(b'bad')
+        return response(304, b'', {'ETag': '"1"'})
+    mock_http.side_effect = send
+    with pytest.raises(SystemExit):
+        cli.main(['download', '--ccn', '000001', '000002', '--out', str(tmp_path)])
+    assert not list(tmp_path.glob('000002_*.csv'))
+
+
+def test_excess_bytes_are_not_a_resumable_prefix(mock_http, tmp_path):
+    mock_http.return_value = response(200, b'oversized', {
+        'Content-Length': '3', 'ETag': '"1"', 'Accept-Ranges': 'bytes'})
+    with pytest.raises(ValueError, match='size mismatch'):
+        download.download_file('https://example.org/a.csv', tmp_path / 'a.csv', {}, 0)
+    assert list(tmp_path.iterdir()) == []

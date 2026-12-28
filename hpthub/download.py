@@ -2,7 +2,12 @@ import re
 import time
 import hashlib
 import csv
+import errno
+import logging
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from requests import Request
 from .http import session
 
 import shutil
@@ -29,6 +34,9 @@ FIELDS = [
     "seconds",
     "error",
 ]
+
+STRONG_ETAG = re.compile(r'"[\x21\x23-\x7e\x80-\xff]+"')
+
 
 class DiskSpaceError(ValueError):
     pass
@@ -131,7 +139,7 @@ def get_resume_headers(temporary, etag_file):
         size = temporary.stat().st_size
         etag = etag_file.read_text().strip()
 
-        if size > 0 and re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]+"', etag):
+        if size > 0 and STRONG_ETAG.fullmatch(etag):
             headers["Range"] = f"bytes={size}-"
             headers["If-Range"] = etag
 
@@ -196,7 +204,7 @@ def save_gzip(response, temporary, destination, record, min_free_space=MIN_FREE_
     return destination
 
 
-def download_file(url, destination, record, min_free_space=MIN_FREE_SPACE):
+def download_file(url, destination, record, min_free_space=MIN_FREE_SPACE, shared=None):
     directory = destination.parent
     directory.mkdir(parents=True, exist_ok=True)
     url_hash = hashlib.sha256(url.encode()).hexdigest()
@@ -206,18 +214,28 @@ def download_file(url, destination, record, min_free_space=MIN_FREE_SPACE):
 
     try:
         return _transfer(
-            url, destination, temporary, etag_file, record, min_free_space
+            url, destination, temporary, etag_file, record, min_free_space, shared
         )
-    except DiskSpaceError:
-
-        if not etag_file.exists():
-            temporary.unlink(missing_ok=True)
+    except Exception:
+        try:
+            if "Range" not in get_resume_headers(temporary, etag_file):
+                etag_file.unlink(missing_ok=True)
+                temporary.unlink(missing_ok=True)
+        except (OSError, UnicodeError) as error:
+            logging.warning("Could not clean up %s: %s", temporary, error)
         raise
 
-def _transfer(url, destination, temporary, etag_file, record, min_free_space):
+def _transfer(url, destination, temporary, etag_file, record, min_free_space, shared):
     headers = get_resume_headers(temporary, etag_file)
-
+    key = (url, destination.suffix)
     with session() as client:
+        public = shared is not None and not urlsplit(url).query and urlsplit(url).username is None
+        if public:
+            prepared = client.prepare_request(Request("GET", url))
+            public = not any(h in prepared.headers for h in ("Authorization", "Cookie", "Proxy-Authorization"))
+        prior = shared.get(key) if public and "Range" not in headers else None
+        if prior and prior[1].is_file():
+            headers["If-None-Match"] = prior[0]
         with client.get(url, stream=True, timeout=60, headers=headers) as response:
             status = response.status_code
             record["http_status"] = status
@@ -229,8 +247,30 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
 
             h = response.headers
 
+            public = (public and not response.history and not h.get("Set-Cookie") and not h.get("Vary")
+                      and not re.search(r"private|no-store", h.get("Cache-Control", ""), re.I))
+            etag = h.get("ETag", "")
             if "html" in h.get("Content-Type", "").lower():
                 raise ValueError("Received HTML instead of an MRF")
+
+            if (public and prior and status in (200, 304) and headers.get("If-None-Match") == etag
+                    and h.get("Content-Encoding", "identity").lower().strip() == "identity"):
+                temporary.unlink(missing_ok=True)
+                try:
+                    temporary.hardlink_to(prior[1])
+                except OSError as error:
+                    if error.errno not in (errno.ENOTSUP, errno.EPERM, errno.EXDEV, errno.ENOSYS):
+                        raise
+                    check_disk_space(destination.parent, prior[1].stat().st_size, min_free_space)
+                    with prior[1].open("rb") as source, temporary.open("wb") as target:
+                        write_chunks(target, iter(lambda: source.read(CHUNK_SIZE), b""),
+                                     destination.parent, record, min_free_space)
+                if calculate_sha256(temporary) != prior[2]:
+                    raise ValueError("Shared download no longer matches its recorded hash")
+                temporary.replace(destination)
+                record["sha256"] = prior[2]
+                etag_file.unlink(missing_ok=True)
+                return destination
 
             content_length = h.get("Content-Length")
 
@@ -238,6 +278,9 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
                 int(content_length) if content_length is not None else 0
             )
 
+            if status == 200:
+                etag_file.unlink(missing_ok=True)
+                temporary.unlink(missing_ok=True)
             check_disk_space(destination.parent, required_bytes, min_free_space)
 
             encoding = h.get("Content-Encoding", "identity").lower().strip()
@@ -267,7 +310,6 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
 
             elif status == 200:
                 expected_size = h.get("Content-Length")
-                etag_file.unlink(missing_ok=True)
                 mode = "wb"
 
             else:
@@ -277,7 +319,7 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
                 if mode == "wb" and h.get("Accept-Ranges","").lower() == "bytes":
                     etag = h.get("ETag", "")
 
-                    if re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]+"', etag):
+                    if STRONG_ETAG.fullmatch(etag):
                         etag_file.write_text(etag)
 
                 chunks = response.iter_content(chunk_size=CHUNK_SIZE)
@@ -289,6 +331,8 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
         raise ValueError("Downloaded file is empty")
 
     if expected_size is not None and actual_size != int(expected_size):
+        if actual_size > int(expected_size):
+            etag_file.unlink(missing_ok=True)
         raise ValueError("Downloaded file size mismatch")
 
     if destination.suffix == ".zip" and not zipfile.is_zipfile(temporary):
@@ -298,9 +342,12 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
     temporary.replace(destination)
     etag_file.unlink(missing_ok=True)
 
+    if public and status == 200 and STRONG_ETAG.fullmatch(etag):
+        record["sha256"] = calculate_sha256(destination)
+        shared[key] = (etag, destination, record["sha256"])
     return destination
 
-def download_mrf(ccn, url, filename, *, out=None, min_free_gb=None):
+def download_mrf(ccn, url, filename, *, out=None, min_free_gb=None, shared=None):
     directory = DOWNLOAD_DIR if out is None else Path(out).expanduser().resolve()
     destination = directory / filename
     min_free_space = (
@@ -326,10 +373,11 @@ def download_mrf(ccn, url, filename, *, out=None, min_free_gb=None):
 
     try:
 
-        path = download_file(url, destination, record, min_free_space)
+        path = download_file(url, destination, record, min_free_space, shared)
 
         record["bytes"] = path.stat().st_size
-        record["sha256"] = calculate_sha256(path)
+        if not record["sha256"]:
+            record["sha256"] = calculate_sha256(path)
 
         return path
 

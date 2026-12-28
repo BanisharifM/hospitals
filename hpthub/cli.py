@@ -61,6 +61,7 @@ def cmd_download(a):
         sys.exit("MRF downloads must be run locally.")
 
     failed = False
+    shared = {}
 
     for ccn in dict.fromkeys(a.ccn):
         urls = get_mrf_urls(ccn)
@@ -84,7 +85,7 @@ def cmd_download(a):
             filename = f"{ccn}_{file_id}.{extension}"
 
             try:
-                path = download_mrf(ccn, url, filename, out=a.out, min_free_gb=a.min_free_gb)
+                path = download_mrf(ccn, url, filename, out=a.out, min_free_gb=a.min_free_gb, shared=shared)
                 print(f"{ccn}: {path}")
 
             except (requests.RequestException, OSError, ValueError) as error:
