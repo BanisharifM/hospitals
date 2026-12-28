@@ -35,5 +35,6 @@ for p in pathlib.Path("_site/dev").glob("*.html"):
     s = re.sub(r"(<body[^>]*>)", r"\1" + banner, s, count=1)
     p.write_text(s)
 P
+prod_commit=$(git -C "$PROD" rev-parse --short HEAD)
 [ "$PROD" = _prod ] && git worktree remove --force _prod
-echo "prod: $(git rev-parse --short origin/prod 2>/dev/null || git rev-parse --short HEAD)  dev: $(git rev-parse --short HEAD)"
+echo "prod: $prod_commit  dev: $(git rev-parse --short HEAD)"

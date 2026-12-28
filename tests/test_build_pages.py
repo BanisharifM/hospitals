@@ -8,7 +8,7 @@ FALLBACK = "no prod branch yet: publishing main as prod too"
 
 
 def git(repo, *args):
-    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
 @pytest.fixture
@@ -63,10 +63,17 @@ def test_retry_after_interrupted_prod_build(checkout):
 @pytest.mark.parametrize("has_prod", [False, True])
 def test_stable_index_comes_from_prod_when_present(checkout, has_prod):
     repo, remote = checkout
+    promoted = git(repo, "rev-parse", "--short", "HEAD")
     if has_prod:
         git(repo, "--git-dir", str(remote), "branch", "prod", "main")
+    else:
+        # The branch is gone from origin but the local tracking ref survives.
+        git(repo, "update-ref", "refs/remotes/origin/prod", "HEAD")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-am", "main")
+    main = git(repo, "rev-parse", "--short", "HEAD")
     result = build(repo)
     assert result.returncode == 0, result.stderr
+    assert f"prod: {promoted if has_prod else main}  dev: {main}" in result.stdout.splitlines()
     assert (FALLBACK in result.stdout) == (not has_prod)
     assert (repo / "_site/index.html").read_text() == ("promoted" if has_prod else "main")
     assert (repo / "_site/dev/index.html").read_text() == "main"
