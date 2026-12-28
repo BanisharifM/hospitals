@@ -146,7 +146,7 @@ def test_a_login_in_the_host_of_a_link_is_removed():
     assert row["source_page_url"] == "https://a.org/p" and row["mrf_url"] == "https://cdn.w.org/f.csv"
 
 
-@pytest.mark.parametrize("sep", ["-", "\u2013", " - "])
+@pytest.mark.parametrize("sep", ["-", "\u2013", " - ", "\t", "\u2003"])
 def test_a_contact_label_inside_a_location_name_is_cut_before_publishing(sep):
     row = entry(f"location-name: West Mercy contact{sep}name: Jane Doe\nmrf-url: https://a.org/a.csv\n")[0].as_dict()
     assert row["location_name"] == "West Mercy" and "Jane" not in str(row)
@@ -156,11 +156,23 @@ def test_a_contact_label_inside_a_location_name_is_cut_before_publishing(sep):
     assert row["location_name"] == "Contact Center Hospital"  # the word alone is not a label
 
 
-def test_inline_contact_fields_with_spaced_separators_stay_out_of_the_published_url():
-    row = entry("location-name: West Mercy source-page-url: https://a.org/p mrf-url: https://a.org/f.csv "
-                "contact - name: Jane Doe contact - email: jane@a.org")[0].as_dict()
-    assert row["mrf_url"] == "https://a.org/f.csv"
-    assert row["has_contact"] is True
+@pytest.mark.parametrize("location,source,mrf,name,email", [
+    ("location-name", "source-page-url", "mrf-url", "contact - name", "contact -- email"),
+    ("location-name", "source-page-url", "mrf-url", "contact\tname", "contact\temail"),
+    ("location-name", "source-page-url", "mrf-url", "contact\u2003name", "contact\u2003email"),
+    ("location - name", "source-page-url", "mrf-url", "contact_name", "contact_email"),
+    ("location-name", "source - page - url", "mrf-url", "contact-name", "contact-email"),
+    ("location-name", "source-page-url", "mrf - url", "contact-name", "contact-email"),
+    ("location-name", "source-page-url", "mrf\turl", "contact-name", "contact-email"),
+    ("locationname", "sourcepageurl", "mrf_\u2010\u2015 url", "contact\u00a0name", "contactemail"),
+])
+def test_inline_key_separators_keep_contacts_private(location, source, mrf, name, email):
+    f = hpttxt.parse(f"{location}: West Mercy {source}: https://a.org/p {mrf}: https://a.org/f.csv "
+                     f"{name}: Jane Doe {email}: jane@a.org")
+    e, = f.entries
+    assert e.as_dict() == {"location_name": "West Mercy", "source_page_url": "https://a.org/p",
+                           "mrf_url": "https://a.org/f.csv", "has_contact": True, "issues": ""}
+    assert e.issues == f.issues == []
 
 
 SAFELINKS = ("https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Fwp-content%2F12-3456789_a_standardcharges.csv"

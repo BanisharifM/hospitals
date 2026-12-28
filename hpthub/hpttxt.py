@@ -46,7 +46,8 @@ _KEY_ALIASES = {
     "contactemail": "contact-email",
 }
 
-_LINE_RE = re.compile(r"^\s*([A-Za-z_\u2010-\u2015 -]{2,40}?)\s*[:=]\s*(.*?)\s*$")
+_SEP = r"[-_\s\u2010-\u2015]"
+_LINE_RE = re.compile(rf"^\s*((?:[A-Za-z]|{_SEP}){{2,40}}?)\s*[:=]\s*(.*?)\s*$")
 
 
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -186,7 +187,6 @@ def drop_email_params(url: str) -> str:
     return url if (query, fragment) == (parts.query, parts.fragment) else parts._replace(query=query, fragment=fragment).geturl()
 
 
-_SEP = r"[-_ \u2010-\u2015]"
 _CONTACT_LABEL = re.compile(rf"\s*\bcontact{_SEP}*(?:name|email)\s*:.*$", re.I | re.S)
 
 
@@ -234,7 +234,7 @@ class HptFile:
 
 
 _INLINE_KEY = re.compile(
-    rf"(?<!\S)(location{_SEP}?name|source{_SEP}?page{_SEP}?url|mrf{_SEP}?url|contact{_SEP}*(?:name|email))\s*:",
+    rf"(?<!\S)(location{_SEP}*name|source{_SEP}*page{_SEP}*url|mrf{_SEP}*url|contact{_SEP}*(?:name|email))\s*:",
     re.I,
 )
 
@@ -267,8 +267,7 @@ def _fields(line: str) -> list[tuple[str, str]]:
 
 
 def _norm_key(raw: str) -> str | None:
-    # any run of spaces, hyphens and underscores between the words counts as one hyphen ("contact -name")
-    k = re.sub(r"[\s_\u2010-\u2015-]+", "-", raw.strip().lower())
+    k = re.sub(rf"{_SEP}+", "-", raw.strip().lower())
     if k in KNOWN_KEYS:
         return k
     return _KEY_ALIASES.get(k) or _KEY_ALIASES.get(k.replace("-", "_"))
