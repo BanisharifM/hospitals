@@ -514,6 +514,16 @@ def test_corrupt_baseline_stops_before_crawl(crawl, tmp_path, monkeypatch, name,
         discover.run(head=True)
 
 
+@pytest.mark.parametrize("data", [b"\xff", b'domain,location_name\n"a"b,c\n'], ids=["encoding", "quotes"])
+def test_corrupt_entries_stop_before_crawl(crawl, tmp_path, monkeypatch, data):
+    path = tmp_path / "hpt_txt_entries.csv"
+    path.write_bytes(data)
+    monkeypatch.setattr(discover, "crawl", lambda *a, **kw: pytest.fail("crawl called"))
+    monkeypatch.setattr(discover, "head_all", lambda urls: pytest.fail("head_all called"))
+    with pytest.raises(SystemExit, match=r"hpt_txt_entries\.csv: cannot parse committed CSV"):
+        discover.run(head=True)
+
+
 def test_corrupt_carried_statuses_refuse_without_override(crawl, tmp_path):
     (tmp_path / NAMES[2]).write_bytes(b"\xff")
     before = snapshot(tmp_path)
@@ -534,6 +544,20 @@ def test_run_head_requires_readable_input(crawl, tmp_path, monkeypatch, override
     assert f"{path.name}: cannot parse committed CSV" in message
     assert "Fix or restore it" in message and "even with HPTHUB_ALLOW_SHRINK=1" in message
     assert path.read_bytes() == b"\xff"
+
+
+@pytest.mark.parametrize("override", [False, True])
+def test_run_head_strict_input_before_head(crawl, tmp_path, monkeypatch, override):
+    path = tmp_path / NAMES[2]
+    path.write_text('ccn,mrf_url\n"001"x,https://example.org/price.csv\n')
+    if override:
+        monkeypatch.setenv("HPTHUB_ALLOW_SHRINK", "1")
+        discover.run_head(path)
+        assert pd.read_csv(path).mrf_http_status.tolist() == [200]
+    else:
+        monkeypatch.setattr(discover, "head_all", lambda urls: pytest.fail("head_all called"))
+        with pytest.raises(SystemExit, match=r"hospital_mrfs\.csv: cannot parse committed CSV"):
+            discover.run_head(path)
 
 
 def test_prices_override_publishes_smaller_unhealthy_result(crawl, tmp_path, monkeypatch):

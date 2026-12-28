@@ -686,10 +686,14 @@ def run_head(path: Path | None = None) -> Path:
     """Step 2 on its own: HEAD the price-file links in an existing hospital_mrfs.csv."""
     p = path or DISC_DIR / "hospital_mrfs.csv"
     previous = guard.PreviousCSV(p, required=True)
-    m = add_head(previous.frame)
-    if not guard.shrink_allowed():
-        guard.check_not_smaller(p, len(m), old_rows=previous.count_rows())
-        guard.check_price_floors(p, previous.frame, m, head=True)
+    old = previous.frame
+    guarded = not guard.shrink_allowed()
+    if guarded:
+        old_rows = previous.count_rows()
+    m = add_head(old)
+    if guarded:
+        guard.check_not_smaller(p, len(m), old_rows=old_rows)
+        guard.check_price_floors(p, old, m, head=True)
     guard.replace_all([(p, m)])
     progress.finish(f"crawl done: {m['ccn'].nunique():,} hospitals, "
                     f"{m['mrf_url'].replace('', pd.NA).dropna().nunique():,} price-file links")
@@ -769,6 +773,7 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
     guarded = not guard.shrink_allowed()
     if guarded:
         domain_rows = domains_csv.count_rows()
+        entry_rows = guard.count_rows(paths["entries"])
         price_rows = prices.count_rows()
         old_domains = domains_csv.frame
         old_prices = prices.frame
@@ -797,7 +802,7 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
               (paths["hospital_mrfs"], m)]
     if guarded:
         guard.check_not_smaller(domains_csv.path, len(dom_df), old_rows=domain_rows)
-        guard.check_not_smaller(paths["entries"], len(ent_df))
+        guard.check_not_smaller(paths["entries"], len(ent_df), old_rows=entry_rows)
         guard.check_not_smaller(prices.path, len(m), old_rows=price_rows)
         guard.check_found_floor(domains_csv.path, old_domains, dom_df)
         guard.check_price_floors(prices.path, old_prices, m, head=head)
