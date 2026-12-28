@@ -18,3 +18,11 @@ def test_discover_workflow_sets_git_identity_unconditionally() -> None:
     before_commit = text[: commit_match.start()]
     assert re.search(r"git\s+config\s+user\.name\b", before_commit) is not None
     assert re.search(r"git\s+config\s+user\.email\b", before_commit) is not None
+
+
+def test_discovery_pages_is_optional_but_configuration_errors_fail():
+    pages = DISCOVER_WORKFLOW.read_text().split("- uses: actions/configure-pages@v5")[1]
+    configure, publication = pages.split("- name:", 1)
+    assert "continue-on-error" not in configure
+    assert "vars.DISABLE_DISCOVERY_PAGES != 'true'" in configure
+    assert publication.count("if: steps.pages.outcome == 'success'") == 3

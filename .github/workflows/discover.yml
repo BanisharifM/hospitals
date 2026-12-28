@@ -100,7 +100,7 @@ jobs:
       # Publish dev (main) and prod at once; prod stays at its own branch.
       - uses: actions/configure-pages@v5
         id: pages
-        continue-on-error: true
+        if: vars.DISABLE_DISCOVERY_PAGES != 'true'
       - name: Build prod (root) and dev (/dev/)
         if: steps.pages.outcome == 'success'
         run: bash scripts/build_pages.sh

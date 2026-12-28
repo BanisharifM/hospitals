@@ -118,6 +118,8 @@ python -m hpthub site                  # write data/catalog.csv, CATALOG.md, dat
 
 The **discover** GitHub Action runs this weekly and on demand
 (Actions → discover → Run workflow, with a `limit`).
+Discovery publishes to GitHub Pages by default. For installations without Pages,
+set the repository variable `DISABLE_DISCOVERY_PAGES` to `true` to skip publication.
 
 ### Download hospital price files
 
