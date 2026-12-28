@@ -1,5 +1,7 @@
 import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 from hpthub.http import USER_AGENT
@@ -62,9 +64,21 @@ def test_folder_listing_pages_are_built_for_pages_and_not_committed():
         assert runs_it == [], workflow.name
     if not (ROOT / ".git").exists():
         return
-    import shutil
-    import subprocess
     if shutil.which("git") is None:
         return
-    tracked = subprocess.run(["git", "ls-files", "data"], capture_output=True, text=True, cwd=ROOT, check=True).stdout.split()
-    assert [p for p in tracked if p.endswith("/index.html") or p == "data/index.html"] == []
+    assert tracked_listing_pages() == []
+
+
+def tracked_listing_pages():
+    tracked = subprocess.run(["git", "ls-files", "-z", "data"], capture_output=True, cwd=ROOT, check=True).stdout
+    return [os.fsdecode(p) for p in tracked.split(b"\0") if p.endswith(b"/index.html")]
+
+
+def test_listing_check_handles_unusual_folder_names(tmp_path, monkeypatch):
+    folder = tmp_path / "data" / "West\nMercy"
+    folder.mkdir(parents=True)
+    (folder / "index.html").touch()
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "data"], cwd=tmp_path, check=True)
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    assert tracked_listing_pages() == ["data/West\nMercy/index.html"]
