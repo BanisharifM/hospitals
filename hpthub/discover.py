@@ -145,7 +145,7 @@ def fetch_archive(sess, host: str):
 
 
 _CC_INDEXES: list[str] = []
-_CC_MAX_RECORD_BYTES = 5_000_000  # Match the Wayback budget for recovering a small text file.
+_CC_MAX_RECORD_BYTES = 5_000_000  # Bound recovery memory for the whole WARC record, including headers.
 
 
 def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
