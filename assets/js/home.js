@@ -161,7 +161,7 @@ function clearFilter(key) {
   const base = defaultQuery();
   const keys = key === "all" ? ["q", "state", "type", "check", "web", "exclExempt"] : key === "exempt" ? ["exclExempt"] : [key];
   for (const k of keys) q[k] = base[k];
-  if (keys.includes("exclExempt") || key === "all") fillTypes();
+  if (keys.includes("exclExempt")) fillTypes();
   view.page = 1;
   syncControls();
   paintMap(view.metric, summary.states, q.state);
