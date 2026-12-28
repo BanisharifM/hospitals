@@ -329,3 +329,11 @@ def test_spellings_that_were_already_read_still_are():
         value = "https://a.org/x" if field in (1, 2) else "value"
         got, f = parsed(f"{key}: {value}\n")
         assert got[0][field] == value and f.issues == [], key
+
+
+def test_unicode_key_dashes_do_not_change_url_values():
+    for sep in ("\n", " "):
+        source, price = "https://a.org/?q=a\u2013b", "https://a.org/fees\u20132026.csv"
+        fields = ["location-name: A", f"source\u2013page-url: {source}", f"mrf\u2013url: {price}"]
+        e, = hpttxt.parse(sep.join(fields)).entries
+        assert (e.source_page_url, e.mrf_url) == (source, price)

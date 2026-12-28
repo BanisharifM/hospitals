@@ -46,7 +46,7 @@ _KEY_ALIASES = {
     "contactemail": "contact-email",
 }
 
-_LINE_RE = re.compile(r"^\s*([A-Za-z_\- ]{2,40}?)\s*[:=]\s*(.*?)\s*$")
+_LINE_RE = re.compile(r"^\s*([A-Za-z_\u2010-\u2015 -]{2,40}?)\s*[:=]\s*(.*?)\s*$")
 
 
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -140,7 +140,7 @@ def _wrapped_target(url: str) -> str:
     for wrapper, key in _WRAPPED_TARGET_PARAM.items():
         if host == wrapper or host.endswith("." + wrapper):
             return _query_value(parts.query, key)
-    if host.endswith("trendmicro.com") and parts.path.startswith("/wis/clicktime"):
+    if (host == "trendmicro.com" or host.endswith(".trendmicro.com")) and parts.path.startswith("/wis/clicktime"):
         return _query_value(parts.query, "url")
     if host == "urldefense.proofpoint.com" and parts.path.startswith("/v2/url"):
         u = _query_value(parts.query, "u")
@@ -232,8 +232,9 @@ class HptFile:
         return bool(self.entries) and not any(i.startswith("fatal") for i in self.issues)
 
 
+_SEP = r"[-_ \u2010-\u2015]?"
 _INLINE_KEY = re.compile(
-    r"(?<!\S)(location[-_ ]?name|source[-_ ]?page[-_ ]?url|mrf[-_ ]?url|contact[-_ ]?name|contact[-_ ]?email)\s*:",
+    rf"(?<!\S)(location{_SEP}name|source{_SEP}page{_SEP}url|mrf{_SEP}url|contact{_SEP}name|contact{_SEP}email)\s*:",
     re.I,
 )
 
@@ -267,7 +268,7 @@ def _fields(line: str) -> list[tuple[str, str]]:
 
 def _norm_key(raw: str) -> str | None:
     # any run of spaces, hyphens and underscores between the words counts as one hyphen ("contact -name")
-    k = re.sub(r"[\s_-]+", "-", raw.strip().lower())
+    k = re.sub(r"[\s_\u2010-\u2015-]+", "-", raw.strip().lower())
     if k in KNOWN_KEYS:
         return k
     return _KEY_ALIASES.get(k) or _KEY_ALIASES.get(k.replace("-", "_"))
@@ -286,7 +287,6 @@ def parse(text: str) -> HptFile:
     issues: list[str] = []
     text = text.replace("\x00", "")
     text = re.sub("[\u200b\u200c\u200d\u2060\ufeff]", "", text).replace("\u00a0", " ")
-    text = re.sub("[\u2010-\u2015]", "-", text)
     head = text[:2000].lower()
     if "<html" in head or "<!doctype" in head:
         return HptFile([], ["fatal: response is HTML, not a cms-hpt.txt file"])

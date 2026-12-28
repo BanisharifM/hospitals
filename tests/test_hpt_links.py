@@ -104,3 +104,11 @@ def test_cleaning_twice_changes_nothing(value):
 def test_every_valid_host_with_a_path_gets_https(host, port, path):
     value = host + (f":{port}" if port else "") + path
     assert clean(value) == ("https://" + value, ["mrf-url had no scheme; https:// assumed"])
+
+
+def test_trendmicro_requires_a_dns_label_boundary():
+    from hpthub.hpttxt import unwrap_link
+    for host in ("trendmicro.com", "mail.trendmicro.com", "nottrendmicro.com"):
+        target = "https://a.org/fees.csv"
+        link = f"https://{host}/wis/clicktime/v1/query?url={target}"
+        assert unwrap_link(link) == (link if host == "nottrendmicro.com" else target)
