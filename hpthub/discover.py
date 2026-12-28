@@ -149,7 +149,7 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
     """Latest Common Crawl capture of https://<host>/cms-hpt.txt (public web archive).
 
     Looks the URL up in the newest crawl indexes and reads just that one WARC
-    record with an HTTP Range request. Returns (body, record_url, YYYY-MM-DD) or None."""
+    record with an HTTP Range request. Returns (body, record_url, YYYY-MM-DD, truncated) or None."""
     import gzip
     import json as _json
     try:
@@ -171,11 +171,12 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
             rec = gzip.decompress(w.content)
             # WARC headers, blank line, HTTP headers, blank line, body
             parts = rec.split(b"\r\n\r\n", 2)
-            body = parts[2] if len(parts) == 3 else b""
+            body = parts[2].removesuffix(b"\r\n\r\n") if len(parts) == 3 else b""
             if not body or b"<html" in body[:2000].lower():
                 continue
             ts = c["timestamp"]
-            return body, f"{api}?url={host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
+            truncated = any(line.lower().startswith(b"warc-truncated:") for line in parts[0].splitlines())
+            return body, f"{api}?url={host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}", truncated
     except Exception:  # noqa: BLE001
         return None
     return None
@@ -194,7 +195,7 @@ def archived_copy(sess, domain: str):
     for host in _hosts(domain):
         arc = fetch_commoncrawl(sess, host)
         if arc:
-            return f"Common Crawl {arc[2]}", arc[1], arc[0], False
+            return f"Common Crawl {arc[2]}", arc[1], arc[0], arc[3]
     return None
 
 

@@ -169,3 +169,31 @@ def test_wayback_cut_inside_a_character_uses_prefix_decoding(monkeypatch):
     dom = pd.DataFrame({"domain": ["north.org"], "found": False, "access_issue": "timed out"})
     _, entries = discover.archive_pass(pd.DataFrame({"domains": ["north.org"]}), dom, pd.DataFrame())
     assert list(entries["location_name"]) == ["North"]
+
+
+def test_commoncrawl_decodes_only_marked_records_as_prefixes(monkeypatch):
+    import gzip
+    import json
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(discover, "fetch_archive", lambda *a: None)
+    monkeypatch.setattr(discover, "_CC_INDEXES", ["index"])
+    cap = {"status": "200", "offset": "0", "timestamp": "20260101", "filename": "capture"}
+
+    def request(url, **kwargs):
+        if url == "index":
+            return SimpleNamespace(status_code=200, text=json.dumps(cap))
+        return SimpleNamespace(content=record)
+
+    for marked, name, suffix in [(True, "Hôpital", ""), (False, "North", "Ã")]:
+        body = f"location-name: {name}\nmrf-url: https://a.org/".encode() + b"\xc3"
+        block = b"HTTP/1.1 200 OK\r\nWARC-Truncated: length\r\n\r\n" + body
+        headers = f"WARC/1.0\r\nContent-Length: {len(block)}".encode()
+        if marked:
+            headers += b"\r\nWaRc-TrUnCaTeD: length"
+        record = gzip.compress(headers + b"\r\n\r\n" + block + b"\r\n\r\n")
+        cap["length"] = str(len(record))
+        _, _, captured, truncated = discover.archived_copy(SimpleNamespace(get=request), "a.org")
+        entry, = hpttxt.parse(http.decode_text(captured, truncated=truncated)).entries
+        assert entry.mrf_url == "https://a.org/" + suffix
+        assert entry.location_name == name
