@@ -79,14 +79,14 @@ def host_of(url: str) -> str:
     return h
 
 
+_COMMON_SUFFIXES = {"org", "com", "net", "gov", "edu"}
+
+
 def base_domain(host: str) -> str:
-    """Crude eTLD+1 that is right for nearly all US hospital domains."""
-    parts = [p for p in host.split(".") if p]
-    if len(parts) <= 2:
-        return ".".join(parts)
-    # keep three labels for things like foo.k12.ca.us / foo.state.us / x.co.uk
-    if parts[-1] == "us" or (len(parts[-2]) <= 3 and parts[-2] in {"co", "com", "org", "net", "gov", "edu", "ac"}):
-        return ".".join(parts[-3:])
+    """Keep the specific host when its registrable suffix is uncertain."""
+    parts = host.rstrip(".").split(".")
+    if parts[-1] not in _COMMON_SUFFIXES:
+        return host
     return ".".join(parts[-2:])
 
 
@@ -102,7 +102,8 @@ def candidate_hosts(*urls: str) -> list[str]:
         if not h or is_vendor_host(h):
             continue
         b = base_domain(h)
-        for cand in (h, "www." + b, b):
+        candidates = (h, "www." + b, b) if b.rsplit(".", 1)[-1] in _COMMON_SUFFIXES else (h,)
+        for cand in candidates:
             if cand and cand not in out:
                 out.append(cand)
     return out
@@ -228,6 +229,7 @@ def load_cms(cms_dir: Path = CMS_DIR) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     for c in ("name", "address", "city", "pos_name"):
         df[c] = df[c].map(title_case)
+    df["address"] = df["address"].str.replace(r"\b\d+(?:St|Nd|Rd|Th)\b", lambda m: m[0].lower(), regex=True)
     return df
 
 
@@ -381,14 +383,15 @@ def load_leads() -> dict[str, tuple[str, str]]:
     return out
 
 
-# A rule can single out a state code inside a word boundary, e.g. \b(RI|TX)\b
-# or \bOH\b, to tell apart same-named hospitals in different systems. Keep just
-# those two letters case-sensitive so they only match the actual state code; the
-# rest of the pattern (the hospital name) still matches case-insensitively as
-# before. The second lookbehind branch is needed because the literal "b" of a
-# preceding \b escape is itself a letter, so a code written right after \b (the
-# far more common form) would otherwise be skipped.
-_STATE_CODE = re.compile(r"(?:(?<![A-Za-z])|(?<=\\b))[A-Z]{2}(?![A-Za-z])")
+# The rule table spells state checks as .*\bOH\b or .*\b(RI|TX)\b.
+_STATE_CHECK = re.compile(r"(?<=\.\*\\b)([A-Z]{2}|\([A-Z]{2}(?:\|[A-Z]{2})*\))(?:\\b|\$)(?=$|[|)])")
+_STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
+              "NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI".split())
+
+
+def _state_check(match):
+    codes = match[1].strip("()").split("|")
+    return f"(?-i:{match[1]})$" if all(c in _STATES for c in codes) else match[0]
 
 
 def load_system_rules() -> list[tuple[re.Pattern, str, str]]:
@@ -399,7 +402,7 @@ def load_system_rules() -> list[tuple[re.Pattern, str, str]]:
     out = []
     with p.open(newline="") as f:
         for r in csv.DictReader(f):
-            pattern = _STATE_CODE.sub(lambda m: f"(?-i:{m.group()})", r["pattern"])
+            pattern = _STATE_CHECK.sub(_state_check, r["pattern"])
             out.append((re.compile(pattern, re.I), r["domains"].strip(), r["system"].strip()))
     return out
 

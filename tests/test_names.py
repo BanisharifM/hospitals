@@ -48,12 +48,14 @@ def test_load_cms_uses_title_case_for_names_from_both_sources(tmp_path):
     from hpthub.registry import load_cms
     (tmp_path / "hospital_general_information.csv").write_text(
         "Facility ID,Facility Name,Address,City/Town,State,ZIP Code,Hospital Type,Hospital Ownership\n"
-        "014015,BEACON CHILDREN'S HOSPITAL,1 MAIN ST,LUVERNE,AL,36049,Childrens,Proprietary\n")
+        "014015,BEACON CHILDREN'S HOSPITAL,1 W 2ND ST,LUVERNE,AL,36049,Childrens,Proprietary\n")
     (tmp_path / "pos_hospitals.csv").write_text(
         "PRVDR_NUM,FAC_NAME,ST_ADR,CITY_NAME,STATE_CD,ZIP_CD,PRVDR_CTGRY_SBTYP_CD,BED_CNT,GNRL_CNTL_TYPE_CD,PGM_TRMNTN_CD\n"
-        "014015,BEACON CHILDREN'S HOSPITAL,1 MAIN ST,LUVERNE,AL,36049,06,28,04,00\n"
-        "340999,MCMILLAN MEMORIAL HOSPITAL,2 OAK RD,CLINTON,NC,28328,01,40,02,00\n")
+        "014015,BEACON CHILDREN'S HOSPITAL,1 W 2ND ST,LUVERNE,AL,36049,06,28,04,00\n"
+        "340999,MCMILLAN MEMORIAL HOSPITAL,1201 7TH STREET SE,CLINTON,NC,28328,01,40,02,00\n")
     df = load_cms(tmp_path).set_index("ccn")
+    assert df.loc["014015", "address"] == "1 W 2nd St"
+    assert df.loc["340999", "address"] == "1201 7th Street Se"
     assert df.loc["014015", "name"] == "Beacon Children's Hospital"
     assert df.loc["340999", "name"] == "McMillan Memorial Hospital"
     assert df.loc["340999", "pos_name"] == "McMillan Memorial Hospital"

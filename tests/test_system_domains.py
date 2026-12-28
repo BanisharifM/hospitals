@@ -62,3 +62,28 @@ def test_state_code_right_after_a_word_boundary_escape():
     # the hospital name must not be read as the Indiana state code.
     assert assigned_system("Community Hospital in Anderson", "OH") != "Community Health Network"
     assert assigned_system("Community Hospital", "IN") == "Community Health Network"
+
+
+def test_name_tokens_and_regex_escapes_remain_case_insensitive(tmp_path, monkeypatch):
+    from hpthub import registry
+    monkeypatch.setattr(registry, "REG_DIR", tmp_path)
+    (tmp_path / "system_domains.csv").write_text(
+        "pattern,domains,system\n" + r"\bST\.? JOSEPH\sUC\b,unit.org,Unit" + "\n")
+    assert assigned_system("St. Joseph Uc", "OH") == "Unit"
+
+
+def test_uncertain_country_suffix_never_adds_a_parent_namespace():
+    from hpthub.registry import candidate_hosts
+    hosts = candidate_hosts("foo.k12.ca.us")
+    assert hosts == ["foo.k12.ca.us"]
+
+
+def test_state_like_name_word_is_not_a_trailing_state_check(tmp_path, monkeypatch):
+    from hpthub import registry
+    monkeypatch.setattr(registry, "REG_DIR", tmp_path)
+    (tmp_path / "system_domains.csv").write_text(
+        "pattern,domains,system\n" + r"walk.*\bIN\b clinic.*\bOH$|annex.*\bST\b,example.org,Walk" + "\n")
+    assert assigned_system("Walk In Clinic", "OH") == "Walk"
+    assert not assigned_system("Walk In Clinic OH", "IN")
+    assert not assigned_system("Walk In Clinic", "oh")
+    assert assigned_system("Annex St", "OH") == "Walk"
