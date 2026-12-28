@@ -11,8 +11,8 @@ on:
         type: boolean
         default: false
       limit:
-        description: "Number of largest hospitals to crawl"
-        default: "10"
+        description: "Number of largest hospitals to crawl (7000 covers every hospital)"
+        default: "7000"
       refresh_cms:
         description: "Re-download CMS Provider of Services + Hospital General Information first"
         type: boolean
