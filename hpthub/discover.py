@@ -325,7 +325,8 @@ def common_words(locs) -> frozenset:
 
 def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
           threshold: float = 0.55, universe: pd.DataFrame | None = None) -> pd.DataFrame:
-    """One row per (hospital, cms-hpt.txt entry) that names this hospital.
+    """Return one row per distinct selected price URL for each hospital, joining location names.
+    A hospital with no selected entry gets one placeholder row with its match status.
 
     For ordinary matches, keep owned entries meeting the threshold that are within 0.12 of the
     best eligible score or share its price URL; manual, city and sole hospital matches follow
