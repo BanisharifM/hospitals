@@ -88,6 +88,29 @@ def test_exempt_eins_rejects_one_missing_region(monkeypatch, existing):
     assert existing.read_text() == DATASET
 
 
+def test_fac_audits_recovers_from_rate_limit(monkeypatch, tmp_path):
+    from scripts import fac_audits
+    from urllib3 import HTTPResponse
+    from urllib3.connectionpool import HTTPSConnectionPool
+
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "ccn_ein.csv").write_text("ein\n123456789\n")
+    out = tmp_path / "audits.csv"
+    monkeypatch.setattr(fac_audits, "ROOT", tmp_path)
+    monkeypatch.setattr(fac_audits, "OUT", out)
+    monkeypatch.setenv("no_proxy", "*")
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    body = b'[{"auditee_ein":"123456789","audit_year":2024,"report_id":"A","auditee_name":"B"}]'
+    replies = iter([HTTPResponse(status=429, body=io.BytesIO()),
+                    HTTPResponse(status=200, body=io.BytesIO(body), preload_content=False)])
+    monkeypatch.setattr(HTTPSConnectionPool, "_make_request", lambda *a, **kw: next(replies))
+
+    fac_audits.main()
+
+    assert "12-3456789,A,2024,B" in out.read_text().splitlines()
+
+
 def test_fac_audits_rejects_one_missing_batch(monkeypatch, existing):
     ns = load(monkeypatch, "fac_audits.py", existing)
     data = existing.parent / "data"
