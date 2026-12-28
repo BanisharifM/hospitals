@@ -19,6 +19,7 @@ MIN_SHARE = 0.8  # a new file must keep at least this share of the rows the old 
 FOUND_PERCENT = 90  # Lowest normal retention was 98.15%; Dec 15 retained 81.38%.
 PRICE_URL_PERCENT = 90
 HEAD_PERCENT = 90
+MIN_COMMON_PERCENT = 50
 MIN_HEALTHY_SHARE = 0.50  # Discovery history, Nov 15 to Dec 21, 2026: fresh health was 88.85 to 91.04 percent.
 HTTP_PREFIXES = ("http://", "https://")
 CSV_FIELD_LIMIT = 2**31 - 1  # The CSV limit must also fit a Windows C long.
@@ -186,7 +187,7 @@ def check_price_floors(path: Path, previous: pd.DataFrame, current: pd.DataFrame
                          "If the committed file is already this unhealthy, set HPTHUB_ALLOW_SHRINK=1 once.")
     baseline = _link_health(previous).dropna()
     common = baseline.index.intersection(fresh.index)
-    if 2 * len(common) >= len(fresh):
+    if 100 * len(common) >= len(fresh) * MIN_COMMON_PERCENT:
         _require_share(path, int(baseline.loc[common].sum()), int(fresh.loc[common].sum()),
                        HEAD_PERCENT, "healthy link share on previously checked URLs")
 
