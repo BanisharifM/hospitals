@@ -18,6 +18,10 @@ _NPI = re.compile(r"^([12]\d{9})(?!\d)[-_]")
 _BAD_PREFIX = {"00", "07", "08", "09", "17", "18", "19", "28", "29", "49", "69", "70", "78", "79", "89", "96", "97"}
 
 
+def ein_prefix_ok(prefix: str) -> bool:
+    return bool(prefix) and prefix not in _BAD_PREFIX
+
+
 def npi_ok(npi: str) -> bool:
     """True when the 10-digit NPI has a valid check digit (Luhn over "80840" + the first 9 digits, per CMS)."""
     if len(npi) != 10 or not npi.isdigit():
@@ -33,7 +37,10 @@ def _names(url: str) -> list[str]:
     p = up.urlparse(str(url))
     path = up.unquote(p.path)
     out = [re.split(r"[\\/]", path)[-1]]
-    out += [re.split(r"[\\/]", v)[-1] for v in re.split(r"[&=]", up.unquote(p.query)) if v]
+    for key, value in up.parse_qsl(p.query):
+        name = re.split(r"[\\/]", value)[-1]
+        if key.lower() in {"file", "filename", "name", "dn"} or re.search(r"(?:^|[-_ ])standard[-_ ]?charges(?:\b|_)", name, re.I):
+            out.append(name)
     return [n for n in out if n]
 
 
@@ -43,7 +50,7 @@ def from_url(url: str) -> tuple[str, str]:
     ranked = sorted(names, key=lambda n: "standardcharges" not in re.sub(r"[-_ ]", "", n.lower()))
     for n in ranked:
         m = _EIN.match(n)
-        if m and m.group(1) not in _BAD_PREFIX:
+        if m and ein_prefix_ok(m.group(1)):
             npi = m.group(3) or ""
             return f"{m.group(1)}-{m.group(2)}", npi if npi_ok(npi) else ""
     for n in ranked:
@@ -85,6 +92,11 @@ def _street_no(a: str) -> str:
     return m.group(1) if m else ""
 
 
+def _zip5(value: str) -> str:
+    match = re.fullmatch(r"([0-9]{5})(?:-?[0-9]{4})?", str(value).strip())
+    return match.group(1) if match else ""
+
+
 def match_990(reg, fac) -> list[dict]:
     """Match Schedule H facilities to CMS hospitals in the same state.
 
@@ -97,19 +109,20 @@ def match_990(reg, fac) -> list[dict]:
     # physician-owned and federal ones, which can share a building with a nonprofit hospital.
     reg = reg[~reg["ownership"].str.contains("Proprietary|Physician|Federal|Defense|Veterans", regex=True)]
     for h in reg.itertuples(index=False):
-        by_state.setdefault(h.state, []).append((h, _tok(h.name), str(h.zip)[:5], _street_no(h.address)))
+        by_state.setdefault(h.state, []).append((h, _tok(h.name), _zip5(h.zip), _street_no(h.address)))
     out = []
     for f in fac.itertuples(index=False):
+        city = f.city.strip().upper() if isinstance(f.city, str) else ""
         ft = _tok(html.unescape(f"{f.facility_name} {f.facility_name2}"))
-        fz, fn = str(f.zip)[:5], _street_no(f.address)
+        fz, fn = _zip5(f.zip), _street_no(f.address)
         hits = []
         for h, ht, hz, hn in by_state.get(f.state, []):
             jac = len(ft & ht) / len(ft | ht) if ft and ht else 0.0
             # Same street number: the names must also agree (one set of words inside the other),
             # since system returns often give every facility the headquarters address.
-            if hz == fz and ((fn and fn == hn and ft and ht and (ft <= ht or ht <= ft)) or jac >= 0.5):
+            if fz and hz == fz and ((fn and fn == hn and ft and ht and (ft <= ht or ht <= ft)) or jac >= 0.5):
                 hits.append((h, "zip+" + ("address" if fn and fn == hn else "name")))
-            elif ft and ft == ht and str(h.city).upper() == str(f.city).upper():
+            elif ft and ft == ht and city and isinstance(h.city, str) and city == h.city.strip().upper():
                 hits.append((h, "name+city"))
         if len({h.ccn for h, _ in hits}) == 1:
             h, how = hits[0]
