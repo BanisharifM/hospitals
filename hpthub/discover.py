@@ -327,9 +327,9 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
           threshold: float = 0.55, universe: pd.DataFrame | None = None) -> pd.DataFrame:
     """One row per (hospital, cms-hpt.txt entry) that names this hospital.
 
-    Every entry on the hospital's domains scoring >= ``threshold`` is kept (a
-    hospital can publish several price files). If none passes, the single best
-    entry is kept as ``low-confidence`` so a human can check it.
+    For ordinary matches, keep owned entries meeting the threshold that are within 0.12 of the
+    best eligible score or share its price URL; manual, city and sole hospital matches follow
+    separate rules before an uncertain entry is offered for review.
     """
     found = set(domains_df.loc[domains_df["found"].astype(str) == "True", "domain"]) if len(domains_df) else set()
     blocked = set()
