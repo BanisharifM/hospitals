@@ -82,9 +82,9 @@ export function drawerHtml(h, ctx) {
     ])}</section>
     <section class="dr-sec"><h3>Website sources</h3>
       ${h.webSources.length ? `<ul class="src-list">${h.webSources.map((s) => {
-        const read = s.domains.includes(h.domain);
-        return `<li class="${read ? "read" : ""}">${read ? "✓ " : ""}${esc(s.label)}: ${esc(s.domains.join(" "))}</li>`;
-      }).join("")}</ul><p class="muted small-print">✓ marks the selected website${txt ? ` (${ext(txt, "open cms-hpt.txt")})` : ""}.</p>` : '<p class="muted flush">No source gave a website for this hospital.</p>'}
+        const selected = s.domains.includes(h.domain);
+        return `<li class="${selected ? "selected" : ""}">${selected ? "Selected: " : ""}${esc(s.label)}: ${esc(s.domains.join(" "))}</li>`;
+      }).join("")}</ul><p class="muted small-print">Selected identifies the website used for this check${txt ? ` (${ext(txt, "open cms-hpt.txt")})` : ""}.</p>` : '<p class="muted flush">No source gave a website for this hospital.</p>'}
       ${records ? `<p class="small-print">${records}</p>` : ""}
       ${h.confidence ? `<div class="conf-row"><span class="meter"><i style="width:120px"><b style="width:${h.confidence}%;background:${CONFIDENCE_COLORS[level]}"></b></i></span><span><strong>${h.confidence}</strong>/100 best match confidence · ${level}</span></div>` : ""}
     </section>

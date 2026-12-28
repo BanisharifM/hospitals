@@ -64,8 +64,8 @@ test("confidence follows the linked file in the table and each file in the drawe
 test("a missing listing does not mark the selected website as successfully read", () => {
   const [missing] = buildHospitals(dataOf([row({ web_manual: "example.org", hpt_txt_found: "False", hpt_txt_access_issue: "HTTP 404" })]));
   const html = drawerHtml(missing, ctx);
-  assert.ok(html.includes("✓ Manual: example.org"));
-  assert.match(html, /✓ marks the selected website/);
+  assert.ok(html.includes('<li class="selected">Selected: Manual: example.org'));
+  assert.ok(!html.includes('<li class="read">'));
 });
 
 test("compliance explanations distinguish a usable link from a confirmed missing file", () => {
