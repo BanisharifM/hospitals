@@ -5,7 +5,8 @@ import { dataOf, row } from "./fixture.mjs";
 const elements = new Map();
 function element(selector) {
   if (!elements.has(selector)) elements.set(selector, {
-    innerHTML: "", dataset: {}, classList: { toggle() {} },
+    innerHTML: "", dataset: {}, classes: new Set(),
+    classList: { toggle(name, on) { if (on) element(selector).classes.add(name); else element(selector).classes.delete(name); } },
     querySelector: element, querySelectorAll: () => [], setAttribute() {},
     addEventListener(event, fn) { this[event] = fn; },
     getBoundingClientRect: () => ({ top: 100 }),
@@ -14,6 +15,7 @@ function element(selector) {
 }
 const media = element("media");
 const density = element("compact");
+density.dataset.d = "compact";
 const catalog = element("#catalog");
 const clickTarget = (selector, dataset) => ({ target: { closest: (s) => s === selector ? { dataset } : null } });
 let url;
@@ -69,11 +71,22 @@ test("selecting a mobile sort starts in the direction for its key", () => {
 test("presentation changes reuse sorted results", () => {
   const before = comparisons;
   assert.ok(before > 0);
-  catalog.click(clickTarget("[data-page]", { page: "1" }));
+  catalog.click(clickTarget("[data-page]", { page: "2" }));
+  assert.equal(order().length, 1);
   catalog.change({ target: { id: "psize", value: "25" } });
+  assert.equal(order().length, 25);
+  assert.match(element("#pager").innerHTML, /<option selected>25</);
+  const table = element("#tbl");
+  const rows = table.innerHTML;
+  table.innerHTML = "existing rows";
   density.click();
+  assert.ok(table.classes.has("compact"));
+  assert.equal(table.innerHTML, "existing rows");
+  table.innerHTML = rows;
   element("#cols-panel").change({ target: { matches: () => true, checked: true, value: "ein" } });
+  assert.match(table.innerHTML, /data-sort="ein"/);
   element("#cols-panel").click(clickTarget("[data-cols]", { cols: "reset" }));
+  assert.doesNotMatch(table.innerHTML, /data-sort="ein"/);
   assert.equal(comparisons, before);
 });
 

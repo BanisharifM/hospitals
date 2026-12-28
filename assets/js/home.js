@@ -183,7 +183,6 @@ function renderPage() {
   const slice = current.slice((view.page - 1) * view.size, view.page * view.size);
   const ctx = { q: view.query.q, lists: view.lists };
   const table = $("#tbl");
-  table.classList.toggle("compact", view.density === "compact");
   keepFocus(() => {
     if (cardsLayout.matches) {
       $("#cards").innerHTML = cardsHtml(slice, ctx);
@@ -291,7 +290,7 @@ function wire() {
   $("#tbl-wrap").addEventListener("scroll", (e) => e.target.classList.toggle("scrolled", e.target.scrollLeft > 2), { passive: true });
 
   for (const b of document.querySelectorAll("#density button")) {
-    b.addEventListener("click", () => { view.density = b.dataset.d; writeJson("hpt-density", view.density); syncDensity(); renderPage(); });
+    b.addEventListener("click", () => { view.density = b.dataset.d; writeJson("hpt-density", view.density); syncDensity(); });
   }
   const colsMenu = $("#cols");
   colsMenu.addEventListener("toggle", () => { if (colsMenu.open) renderColumnsMenu(); });
@@ -330,6 +329,7 @@ function wire() {
 }
 
 function syncDensity() {
+  $("#tbl").classList.toggle("compact", view.density === "compact");
   for (const b of document.querySelectorAll("#density button")) b.setAttribute("aria-pressed", String(b.dataset.d === view.density));
 }
 
