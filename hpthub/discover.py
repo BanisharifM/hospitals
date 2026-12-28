@@ -12,7 +12,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import pandas as pd
@@ -111,7 +111,6 @@ def access_issue(status, error: str, body: bytes = b"") -> str:
     return "connection failed" if e else ""
 
 
-@lru_cache(maxsize=None)  # a pure function of three strings; match() asks for the same pair many times
 def hospital_score(name: str, city: str, loc: str) -> float:
     """name_score plus a bonus when the location name mentions the hospital's city
     (e.g. "Corewell Health Dearborn" for "Beaumont Hospital - Dearborn")."""
@@ -306,7 +305,6 @@ def load_location_overrides() -> dict[str, list[str]]:
 ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "has_contact", "issues"]
 
 
-@lru_cache(maxsize=None)
 def loc_cover(name: str, city: str, loc: str, common: frozenset = frozenset()) -> int:
     """How many distinctive words of a cms-hpt.txt location name appear in a hospital's
     name or city (``common``: words such as a system brand shared by many entries)."""
@@ -331,6 +329,8 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     hospital can publish several price files). If none passes, the single best
     entry is kept as ``low-confidence`` so a human can check it.
     """
+    score = cache(hospital_score)
+    coverage = cache(loc_cover)
     found = set(domains_df.loc[domains_df["found"].astype(str) == "True", "domain"]) if len(domains_df) else set()
     blocked = set()
     if len(domains_df):
@@ -341,8 +341,8 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                        | ((iss != "") & ~iss.str.startswith("no cms-hpt.txt")))
         bad = (domains_df["found"].astype(str) != "True") & unreachable
         blocked = set(domains_df.loc[bad, "domain"])
-    by_domain = {d: g for d, g in entries.groupby("domain")} if len(entries) else {}
-    common = {d: common_words(g["location_name"]) for d, g in by_domain.items()}
+    by_domain = {d: g.to_dict("records") for d, g in entries.groupby("domain")} if len(entries) else {}
+    common = {d: common_words(e["location_name"] for e in g) for d, g in by_domain.items()}
     # Other registry hospitals on the same domain compete for each entry, so a
     # system's file for "Hospital B" isn't attached to "Hospital A".
     universe = reg if universe is None else universe
@@ -355,7 +355,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     def owner_score(d: str, loc: str, ccn: str) -> tuple[float, int]:
         key = (d, loc, ccn)
         if key not in best_owner:
-            best_owner[key] = max(((hospital_score(n, ci, loc), loc_cover(n, ci, loc, common.get(d, frozenset())))
+            best_owner[key] = max(((score(n, ci, loc), coverage(n, ci, loc, common.get(d, frozenset())))
                                    for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
         return best_owner[key]
 
@@ -366,7 +366,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         key = (d, loc, ccn)
         if key not in raw_owner:
             raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
-                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
+                                  if c != ccn and score(n, ci, loc) == rs), default=0.0)
         return raw_owner[key]
 
     def owns(sc: float, d: str, loc: str, h) -> bool:
@@ -378,7 +378,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         city both get the bonus and can both reach 1.0, so "Houston Methodist West
         Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
         rs, rc = owner_score(d, loc, h["ccn"])
-        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
+        cover = coverage(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
         if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
             return False
         return sc >= rs or cover > rc
@@ -390,9 +390,9 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     # and within 0.12 of that hospital's best entry on the domain, as below.
     claimed: dict[tuple[str, str], set[str]] = {}
     for d, g in by_domain.items():
-        locs = list(zip(g["location_name"], g["mrf_url"]))
+        locs = [(e["location_name"], e["mrf_url"]) for e in g]
         for c, n, ci in rivals.get(d, []):
-            scores = [hospital_score(n, ci, loc) for loc, _ in locs]
+            scores = [score(n, ci, loc) for loc, _ in locs]
             top = max(scores, default=0.0)
             for (loc, url), sc in zip(locs, scores):
                 if sc >= threshold and sc >= top - 0.12:
@@ -408,7 +408,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         base = {"ccn": h["ccn"], "hpt_txt_found": any(d in found for d in doms)}
         if h["ccn"] in overrides:
             wanted = {n.lower() for n in overrides[h["ccn"]] if n}
-            hits = [(d, e) for d in doms for _, e in by_domain.get(d, pd.DataFrame()).iterrows()
+            hits = [(d, e) for d in doms for e in by_domain.get(d, ())
                     if str(e["location_name"]).strip().lower() in wanted]
             if not wanted or hits:
                 if not hits:
@@ -427,11 +427,8 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                 continue
         scored = []
         for d in doms:
-            g = by_domain.get(d)
-            if g is None:
-                continue
-            for _, e in g.iterrows():
-                scored.append((hospital_score(h["name"], h.get("city", ""), e["location_name"]), d, e))
+            for e in by_domain.get(d, ()):
+                scored.append((score(h["name"], h.get("city", ""), e["location_name"]), d, e))
         if not scored:
             tried = [d for d in doms if d in blocked] or doms
             out.append({**base, "hpt_txt_domain": tried[0] if tried else "", "match_score": None,
@@ -463,11 +460,11 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                 g = by_domain.get(d)
                 if g is None:
                     continue
-                hits = [e for _, e in g.iterrows() if in_city(e["location_name"], h["city"])]
+                hits = [e for e in g if in_city(e["location_name"], h["city"])]
                 same_city = [c for c, _, ci in rivals.get(d, []) if c != h["ccn"]
                              and str(ci).strip().lower() == str(h["city"]).strip().lower()]
                 if len({e["mrf_url"] for e in hits}) == 1 and not same_city:
-                    good = [(hospital_score(h["name"], h["city"], e["location_name"]), d, e) for e in hits]
+                    good = [(score(h["name"], h["city"], e["location_name"]), d, e) for e in hits]
                     status = "matched-city"
                     break
         chosen = good or scored[:1]

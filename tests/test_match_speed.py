@@ -1,21 +1,9 @@
 """match() scores every (hospital, entry) pair once, however many rivals ask about it (it used to rescore the same
 pair once per rival hospital on the domain, about H squared times E calls for a system with H hospitals and E entries)."""
 
-import random
-
 import pandas as pd
-import pytest
 
 from hpthub import discover
-
-
-@pytest.fixture(autouse=True)
-def fresh_caches():
-    discover.hospital_score.cache_clear()
-    discover.loc_cover.cache_clear()
-    yield
-    discover.hospital_score.cache_clear()
-    discover.loc_cover.cache_clear()
 
 
 def system(n):
@@ -43,18 +31,50 @@ def test_each_pair_is_scored_once_not_once_per_rival(monkeypatch):
 
 def test_the_cached_scores_give_the_same_answer_as_the_plain_functions(monkeypatch):
     reg, dom, ent = system(12)
+    reg.loc[2, "name"] = "St. Mary's Hosp (North)"
+    ent.loc[2, "location_name"] = "Saint Marys Hospital, a facility of Brand"
     with_cache = discover.match(reg, dom, ent, universe=reg)
-    monkeypatch.setattr(discover, "hospital_score", discover.hospital_score.__wrapped__)
-    monkeypatch.setattr(discover, "loc_cover", discover.loc_cover.__wrapped__)
+    monkeypatch.setattr(discover, "cache", lambda fn: fn)
     plain = discover.match(reg, dom, ent, universe=reg)
     pd.testing.assert_frame_equal(with_cache, plain)
 
 
-def test_the_scorers_agree_with_their_plain_versions_on_odd_names():
-    rng = random.Random(7)
-    words = ["St.", "Saint", "Mary's", "Medical", "Center", "Univ", "Hospital", "of", "the", "NYC", "(North)", "a facility of X", ""]
-    for _ in range(300):
-        name, loc, city = (" ".join(rng.choices(words, k=rng.randint(0, 5))) for _ in range(3))
-        assert discover.hospital_score(name, city, loc) == discover.hospital_score.__wrapped__(name, city, loc)
-        common = frozenset(rng.sample(["brand", "health", "saint"], rng.randint(0, 2)))
-        assert discover.loc_cover(name, city, loc, common) == discover.loc_cover.__wrapped__(name, city, loc, common)
+def test_entries_are_not_converted_to_series_per_hospital(monkeypatch):
+    reg, dom, ent = system(3)
+    iterrows = pd.DataFrame.iterrows
+
+    def registry_rows(frame):
+        assert "mrf_url" not in frame
+        return iterrows(frame)
+
+    monkeypatch.setattr(pd.DataFrame, "iterrows", registry_rows)
+    assert len(discover.match(reg, dom, ent)) == len(reg)
+
+
+def test_matches_do_not_share_score_results(monkeypatch):
+    calls = []
+    score = discover.name_score
+    monkeypatch.setattr(discover, "name_score", lambda a, b: calls.append((a, b)) or score(a, b))
+    reg, dom, ent = system(3)
+    covers = []
+    cover = discover.loc_cover
+    monkeypatch.setattr(discover, "loc_cover", lambda *args: covers.append(args) or cover(*args))
+    discover.match(reg, dom, ent)
+    first_covers = covers.copy()
+    covers.clear()
+    first = calls.copy()
+    calls.clear()
+    discover.match(reg, dom, ent)
+    assert calls == first and first
+    assert covers == first_covers and len(set(covers)) == len(covers) > 0
+
+
+def test_manual_and_city_matches_keep_order_for_a_shared_url(monkeypatch):
+    reg, dom, ent = system(2)
+    names = ["West Town1", "East Town1"]
+    ent["location_name"] = names
+    ent["mrf_url"] = "https://brand.org/shared.csv"
+    monkeypatch.setattr(discover, "load_location_overrides", lambda: {"000000": names})
+    rows = discover.match(reg, dom, ent, threshold=1.1)
+    assert list(rows["match_status"]) == ["matched-manual", "matched-city"]
+    assert list(rows["location_name"]) == ["; ".join(names)] * 2
