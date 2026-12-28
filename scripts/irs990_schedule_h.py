@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import csv
 import io
-import re
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 try:  # IRS batches use Deflate64, which the standard library cannot read
     import zipfile_deflate64 as zipfile
 except ImportError:  # pragma: no cover
@@ -34,16 +34,27 @@ UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research regi
                     "+https://github.com/Moqri-Lab/hospitals)"}
 
 
-def tag(xml: str, name: str) -> str:
-    m = re.search(rf"<{name}>([^<]*)</{name}>", xml)
-    return m.group(1).strip() if m else ""
+IRS = "{http://www.irs.gov/efile}"
 
 
-def facilities(xml: str) -> list[dict]:
+def namespace(element: ET.Element) -> str:
+    return IRS if element.tag.startswith(IRS) else ""
+
+
+def tag(element: ET.Element, name: str) -> str:
+    return element.findtext(f".//{namespace(element)}{name}", default="").strip()
+
+
+def business_name(element: ET.Element) -> str:
+    return tag(element, "BusinessNameLine1Txt") or tag(element, "BusinessNameLine1")
+
+
+def facilities(xml: str | ET.Element) -> list[dict]:
+    root = ET.fromstring(xml) if isinstance(xml, str) else xml
     out = []
-    for g in re.findall(r"<HospitalFacilitiesGrp>(.*?)</HospitalFacilitiesGrp>", xml, re.S):
+    for g in root.iter(namespace(root) + "HospitalFacilitiesGrp"):
         out.append({
-            "facility_name": tag(g, "BusinessNameLine1Txt") or tag(g, "BusinessNameLine1"),
+            "facility_name": business_name(g),
             "facility_name2": tag(g, "BusinessNameLine2Txt"),
             "address": tag(g, "AddressLine1Txt"),
             "city": tag(g, "CityNm"),
@@ -84,13 +95,16 @@ def main(years: list[str]) -> None:
                         data = z.read(name)
                         if b"HospitalFacilitiesGrp" not in data:
                             continue
-                        xml = data.decode("utf-8", "replace")
-                        ein = tag(xml, "EIN")
-                        period = tag(xml, "TaxPeriodEndDt")
-                        fac = facilities(xml)
+                        root = ET.fromstring(data)
+                        filer_element = root.find(f".//{namespace(root)}Filer")
+                        if filer_element is None:
+                            continue
+                        ein = tag(filer_element, "EIN")
+                        period = tag(root, "TaxPeriodEndDt")
+                        fac = facilities(root)
                         if not ein or not fac:
                             continue
-                        filer = tag(xml.split("</Filer>")[0], "BusinessNameLine1Txt")
+                        filer = business_name(filer_element)
                         for f in fac:
                             f.update(ein=f"{ein[:2]}-{ein[2:]}", filer_name=filer, tax_period_end=period)
                         if ein not in rows or period > rows[ein][0]:

@@ -175,3 +175,13 @@ def test_care_compare_ccns_keeps_the_file_when_every_profile_is_empty(monkeypatc
     with pytest.raises(SystemExit):
         ns["main"]()
     assert existing.read_text() == DATASET
+
+
+@pytest.mark.parametrize("prefix,namespace", [("", ""), ("", ' xmlns="http://www.irs.gov/efile"'),
+                                         ("i:", ' xmlns:i="http://www.irs.gov/efile"')])
+def test_facilities_selects_irs_elements_with_attributes(prefix, namespace):
+    from scripts.irs990_schedule_h import facilities
+    xml = (f'<{prefix}Return{namespace} xmlns:o="urn:other"><o:HospitalFacilitiesGrp/>'
+           f'<{prefix}HospitalFacilitiesGrp id="x"><{prefix}BusinessName><{prefix}BusinessNameLine1Txt>'
+           f'Alpha</{prefix}BusinessNameLine1Txt></{prefix}BusinessName></{prefix}HospitalFacilitiesGrp></{prefix}Return>')
+    assert [r["facility_name"] for r in facilities(xml)] == ["Alpha"]
