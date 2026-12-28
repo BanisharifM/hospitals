@@ -61,9 +61,10 @@ def latest_csv(sess, cat, title: str) -> str:
         stem = re.sub(r"\d{4}-\d\d-\d\d\s*$", "", value.lower())
         return re.findall(r"[a-z0-9]+", stem)
     # CMS publishes each monthly release as its own catalog entry, "<title> : YYYY-MM-DD": newest first.
+    want = series(title)
     for ds in sorted(cat["dataset"], key=lambda d: re.findall(r"\d{4}-\d\d-\d\d", d.get("title", "")) or [""],
                      reverse=True):
-        if series(title) == series(ds.get("title", "")):
+        if want == series(ds.get("title", "")):
             d = [x for x in ds.get("distribution", []) if str(x.get("downloadURL", "")).endswith(".csv")]
             def when(x):  # date in the file name first (uploads can be re-dated), then temporal, modified
                 for v in (str(x.get("downloadURL", "")).rsplit("/", 1)[-1], x.get("temporal", ""),
