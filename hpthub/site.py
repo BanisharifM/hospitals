@@ -3,6 +3,7 @@
 Outputs
 - ``data/catalog.csv``: full catalog (every registry hospital; crawled ones have
   their cms-hpt.txt fields and price-file link, format, size and date)
+- ``data/ccn_ein.csv``: crosswalk from hospital CCNs to EINs and their sources
 - ``CATALOG.md``: the crawled hospitals as a Markdown table, readable on GitHub
 - ``data.json``: data for the browsable table in ``index.html``
 """
@@ -166,7 +167,7 @@ def confidence(r) -> tuple[str, str]:
 
 
 def dead_hosts(df: pd.DataFrame, min_files: int = 5) -> set[str]:
-    """Price-file servers that answered HTTP 404 to the HEAD request for every one of
+    """Price-file servers that answered HTTP 404 or 410 to the HEAD request for every one of
     at least ``min_files`` different files. A whole server "missing" every file more
     likely means it does not answer HEAD requests, so these are not counted as failures."""
     f = df[df.get("mrf_url", pd.Series("", index=df.index)).astype(str) != ""].drop_duplicates("mrf_url")
