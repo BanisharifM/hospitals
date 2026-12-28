@@ -391,6 +391,22 @@ def load_leads() -> dict[str, tuple[str, str]]:
 _STATE_CODE = re.compile(r"(?:(?<![A-Za-z])|(?<=\\b))[A-Z]{2}(?![A-Za-z])")
 
 
+# State scope for regional names that also occur in unrelated hospital names.
+_RULE_STATES = {
+    "Aurora": "WI",
+    "Auxilio Mutuo": "PR",
+    "Beacon Health": "IN|MI",
+    "BJC": "IL|MO",
+    "Grady": "GA",
+    "Johns Hopkins": "DC|FL|MD",
+    "King's Daughters": "KY|OH",
+    "Methodist Healthcare San Antonio": "TX",
+    "Norton Healthcare": "IN|KY",
+    "Rush": "IL",
+    "Valley Health": "VA|WV",
+}
+
+
 def load_system_rules() -> list[tuple[re.Pattern, str, str]]:
     """Ordered (regex, domains, system) rules matched against "<name> <STATE>"."""
     p = REG_DIR / "system_domains.csv"
@@ -399,8 +415,15 @@ def load_system_rules() -> list[tuple[re.Pattern, str, str]]:
     out = []
     with p.open(newline="") as f:
         for r in csv.DictReader(f):
-            pattern = _STATE_CODE.sub(lambda m: f"(?-i:{m.group()})", r["pattern"])
-            out.append((re.compile(pattern, re.I), r["domains"].strip(), r["system"].strip()))
+            pattern, system = r["pattern"], r["system"].strip()
+            if states := _RULE_STATES.get(system):
+                # The name pattern may already consume the state on one alternative.
+                pattern = rf"(?=(?:{pattern})).* (?:{states})\Z"
+            elif system == "CHS":
+                # Only the Shore Medical Center alias collides, not the whole chain.
+                pattern = rf"^(?!.*\bshore medical center\b.* (?:MA|NJ)\Z).*(?:{pattern})"
+            pattern = _STATE_CODE.sub(lambda m: f"(?-i:{m.group()})", pattern)
+            out.append((re.compile(pattern, re.I), r["domains"].strip(), system))
     return out
 
 
