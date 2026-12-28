@@ -11,6 +11,7 @@ from hpthub import discover
 
 
 @pytest.mark.parametrize("case", ["valid", "ignored range", "over budget", "incomplete", "trailing data",
+                                  "wrong range", "missing range", "invalid total",
                                   "large index length", "empty range", "large header length", "long stream", "short stream"])
 def test_commoncrawl_record(case, monkeypatch):
     body = b"".join(f"location-name: Hospital {n}\n".encode() for n in range(30000))
@@ -55,6 +56,11 @@ def test_commoncrawl_record(case, monkeypatch):
                 seen.append(self.headers["Range"])
                 data = older if self.path == "/previous" else compressed
                 self.send_response(200 if case == "ignored range" else 206)
+                start = 0 if case == "wrong range" else 12
+                end = start + (len(older) if data is older else length) - 1
+                if case != "missing range":
+                    total = end if case == "invalid total" else end + 100
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
             if case == "large header length" and data is compressed:
                 self.send_header("Content-Length", str(budget + 1))
             elif case not in ("long stream", "short stream"):
@@ -91,7 +97,7 @@ def test_commoncrawl_record(case, monkeypatch):
         assert seen == [f"bytes=12-{11 + length}", f"bytes=12-{11 + len(older)}"]
         return
     assert seen == ([] if case in ("large index length", "empty range") else [f"bytes=12-{11 + length}"])
-    if case == "large header length":
+    if case in ("large header length", "wrong range", "missing range", "invalid total"):
         assert not allowances
     if case == "valid":
         assert result == (body, api + "?url=hospital.test/cms-hpt.txt", "2026-01-01")

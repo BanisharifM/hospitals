@@ -176,6 +176,10 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
                           timeout=60) as w:
                 if w.status_code != 206 or int(w.headers.get("Content-Length", ln)) != ln:
                     continue
+                end = off + ln - 1
+                span = re.fullmatch(rf"bytes {off}-{end}/([0-9]+|\*)", w.headers.get("Content-Range", ""), re.I)
+                if not span or (span[1] != "*" and int(span[1]) <= end):
+                    continue
                 decoder = zlib.decompressobj(wbits=31)
                 rec = bytearray()
                 received = 0
