@@ -65,6 +65,8 @@ def test_reads_each_guarded_file_once(crawl, tmp_path, monkeypatch, stage, overr
     else:
         discover.run(head=stage == "combined")
         expected = [0 if override else 1] * 3
+        if stage == "txt":
+            expected[2] = 1
     assert list(reads.values()) == expected
 
 
@@ -206,6 +208,17 @@ def test_more_healthy_rows_can_still_mean_a_worse_rate(crawl, tmp_path, monkeypa
     with pytest.raises(SystemExit, match="hospital_mrfs.csv"):
         discover.run(head=True)
     assert snapshot(tmp_path) == before
+
+
+def test_txt_override_carries_previous_head_results(crawl, tmp_path, monkeypatch):
+    path = tmp_path / NAMES[2]
+    previous = crawl[2].assign(mrf_http_status="503", mrf_error="unavailable", mrf_bytes="42")
+    previous.to_csv(path, index=False)
+    monkeypatch.setenv("HPTHUB_ALLOW_SHRINK", "1")
+    discover.run(head=False)
+    published = pd.read_csv(path, dtype=str, keep_default_na=False)
+    columns = ["mrf_url", "mrf_http_status", "mrf_error", "mrf_bytes"]
+    pd.testing.assert_frame_equal(published[columns], previous[columns])
 
 
 def test_txt_stage_with_empty_previous_price_file(crawl, tmp_path):

@@ -46,8 +46,6 @@ class PreviousCSV:
 
     @cached_property
     def _data(self) -> bytes:
-        if not self.required and shrink_allowed():
-            return b""
         try:
             return self.path.read_bytes()
         except FileNotFoundError as exc:
@@ -65,7 +63,9 @@ class PreviousCSV:
             if not self.required:
                 return pd.DataFrame()
             raise _corrupt_csv(self.path, exc, required=True) from exc
-        except (UnicodeDecodeError, pd.errors.ParserError) as exc:
+        except (OSError, UnicodeDecodeError, pd.errors.ParserError) as exc:
+            if not self.required and shrink_allowed():
+                return pd.DataFrame()
             raise _corrupt_csv(self.path, exc, required=self.required) from exc
 
     def count_rows(self) -> int:
