@@ -146,7 +146,7 @@ def test_a_login_in_the_host_of_a_link_is_removed():
     assert row["source_page_url"] == "https://a.org/p" and row["mrf_url"] == "https://cdn.w.org/f.csv"
 
 
-@pytest.mark.parametrize("sep", ["-", "\u2013"])
+@pytest.mark.parametrize("sep", ["-", "\u2013", " - "])
 def test_a_contact_label_inside_a_location_name_is_cut_before_publishing(sep):
     row = entry(f"location-name: West Mercy contact{sep}name: Jane Doe\nmrf-url: https://a.org/a.csv\n")[0].as_dict()
     assert row["location_name"] == "West Mercy" and "Jane" not in str(row)

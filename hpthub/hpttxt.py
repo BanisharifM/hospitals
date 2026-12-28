@@ -186,8 +186,8 @@ def drop_email_params(url: str) -> str:
     return url if (query, fragment) == (parts.query, parts.fragment) else parts._replace(query=query, fragment=fragment).geturl()
 
 
-_SEP = r"[-_ \u2010-\u2015]?"
-_CONTACT_LABEL = re.compile(rf"\s*\bcontact{_SEP}(?:name|email)\s*:.*$", re.I | re.S)
+_SEP = r"[-_ \u2010-\u2015]"
+_CONTACT_LABEL = re.compile(rf"\s*\bcontact{_SEP}*(?:name|email)\s*:.*$", re.I | re.S)
 
 
 def strip_contact(text: str) -> str:
@@ -234,7 +234,7 @@ class HptFile:
 
 
 _INLINE_KEY = re.compile(
-    rf"(?<!\S)(location{_SEP}name|source{_SEP}page{_SEP}url|mrf{_SEP}url|contact{_SEP}name|contact{_SEP}email)\s*:",
+    rf"(?<!\S)(location{_SEP}?name|source{_SEP}?page{_SEP}?url|mrf{_SEP}?url|contact{_SEP}?name|contact{_SEP}?email)\s*:",
     re.I,
 )
 
