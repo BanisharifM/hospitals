@@ -28,7 +28,7 @@ SNAPSHOT_DIR = DISC_DIR / "hpt_txt_snapshots"
 
 _STOP = {"the", "of", "and", "at", "inc", "llc", "hospital", "hospitals", "medical", "center",
          "centre", "health", "healthcare", "system", "campus", "regional", "memorial", "saint", "st",
-         "mc", "ctr", "hosp", "general", "community", "a", "an", "for", "&"}
+         "mc", "ctr", "hosp", "general", "community", "a", "an", "for"}
 
 
 def _tokens(s: str) -> set[str]:
@@ -37,8 +37,8 @@ def _tokens(s: str) -> set[str]:
 
 
 _ABBREV = [
-    (r"\buh\b", "university hospitals"), (r"\bo u\b", "ou"), (r"\bunc\b", "unc"),
-    (r"\buofl\b", "uofl"), (r"\bu of\b", "university of"), (r"\buniv\.?\b", "university"),
+    (r"\buh\b", "university hospitals"), (r"\bo u\b", "ou"),
+    (r"\bu of\b", "university of"), (r"\buniv\.?\b", "university"),
     (r"\bmed ctr\b", "medical center"), (r"\bctr\b", "center"), (r"\bhosp\b", "hospital"),
     (r"\bst\.?\s", "saint "), (r"\bmt\.?\s", "mount "), (r"\bchildren'?s\b", "childrens"),
     (r",?\s*(the|inc\.?|llc)$", ""), (r"^the\s", ""),
@@ -111,14 +111,21 @@ def access_issue(status, error: str, body: bytes = b"") -> str:
     return "connection failed" if e else ""
 
 
+def _phrase(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+
+def _mentions_city(loc: str, city: str) -> bool:
+    city = _phrase(city)
+    return bool(city) and f" {city} " in f" {_phrase(loc)} "
+
+
 @lru_cache(maxsize=None)  # a pure function of three strings; match() asks for the same pair many times
 def hospital_score(name: str, city: str, loc: str) -> float:
     """name_score plus a bonus when the location name mentions the hospital's city
     (e.g. "Corewell Health Dearborn" for "Beaumont Hospital - Dearborn")."""
     sc = name_score(name, loc)
-    c = re.sub(r"[^a-z0-9 ]", " ", (city or "").lower()).split()
-    l = " " + " ".join(re.sub(r"[^a-z0-9 ]", " ", (loc or "").lower()).split()) + " "
-    if c and f" {' '.join(c)} " in l:
+    if _mentions_city(loc, city):
         sc = min(1.0, sc + 0.15)
     return round(sc, 3)
 
@@ -293,16 +300,16 @@ def crawl(domains: list[str], workers: int = 16) -> tuple[pd.DataFrame, pd.DataF
 
 def load_location_overrides() -> dict[str, list[str]]:
     """Hand-reviewed CCN -> exact cms-hpt.txt location names ('' = hospital not listed)."""
-    import csv as _csv
     p = registry.REG_DIR / "location_overrides.csv"
     out: dict[str, list[str]] = {}
     if p.exists():
         with p.open(newline="", encoding="utf-8") as f:
-            for r in _csv.DictReader(f):
+            for r in csv.DictReader(f):
                 out.setdefault(r["ccn"].zfill(6), []).append(r["location_name"].strip())
     return out
 
 
+BEST_SCORE_MARGIN = 0.12
 ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "has_contact", "issues"]
 
 
@@ -327,9 +334,11 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
           threshold: float = 0.55, universe: pd.DataFrame | None = None) -> pd.DataFrame:
     """One row per (hospital, cms-hpt.txt entry) that names this hospital.
 
-    Every entry on the hospital's domains scoring >= ``threshold`` is kept (a
-    hospital can publish several price files). If none passes, the single best
-    entry is kept as ``low-confidence`` so a human can check it.
+    Manual overrides take precedence. Otherwise, entries must reach ``threshold``
+    and pass the ownership check against rival hospitals on the domain. Keep those
+    within ``BEST_SCORE_MARGIN`` of the best eligible score or sharing its file.
+    If none qualify, try unclaimed entries on a sole hospital domain, then a
+    unique file naming an unambiguous city. Otherwise flag the best entry for review.
     """
     found = set(domains_df.loc[domains_df["found"].astype(str) == "True", "domain"]) if len(domains_df) else set()
     blocked = set()
@@ -387,7 +396,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     # sometimes served on another domain where a different hospital is the only one
     # listed, and the sole-hospital fallback below must not hand it to that one (#19).
     # An entry counts as owned when a hospital would keep it: at or above the threshold
-    # and within 0.12 of that hospital's best entry on the domain, as below.
+    # and within the score margin of that hospital's best entry on the domain, as below.
     claimed: dict[tuple[str, str], set[str]] = {}
     for d, g in by_domain.items():
         locs = list(zip(g["location_name"], g["mrf_url"]))
@@ -395,7 +404,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
             scores = [hospital_score(n, ci, loc) for loc, _ in locs]
             top = max(scores, default=0.0)
             for (loc, url), sc in zip(locs, scores):
-                if sc >= threshold and sc >= top - 0.12:
+                if sc >= threshold and sc >= top - BEST_SCORE_MARGIN:
                     claimed.setdefault((str(loc).strip().lower(), str(url)), set()).add(c)
 
     def owned_elsewhere(e, ccn: str) -> bool:
@@ -444,7 +453,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         if good:
             # keep entries close to the best one (or sharing its price file)
             top = good[0][0]
-            good = [t for t in good if t[0] >= top - 0.12 or t[2]["mrf_url"] == good[0][2]["mrf_url"]]
+            good = [t for t in good if t[0] >= top - BEST_SCORE_MARGIN or t[2]["mrf_url"] == good[0][2]["mrf_url"]]
         status = "matched"
         if not good:
             # If this CCN is the only registry hospital using the domain, every
@@ -456,16 +465,13 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         if not good and h.get("city"):
             # The only entry on a domain naming this hospital's city, when no other
             # registry hospital on that domain is in the same city.
-            def in_city(loc: str, city: str) -> bool:
-                c = " ".join(re.sub(r"[^a-z0-9 ]", " ", city.lower()).split())
-                return bool(c) and f" {c} " in " " + " ".join(re.sub(r"[^a-z0-9 ]", " ", str(loc).lower()).split()) + " "
             for d in doms:
                 g = by_domain.get(d)
                 if g is None:
                     continue
-                hits = [e for _, e in g.iterrows() if in_city(e["location_name"], h["city"])]
+                hits = [e for _, e in g.iterrows() if _mentions_city(e["location_name"], h["city"])]
                 same_city = [c for c, _, ci in rivals.get(d, []) if c != h["ccn"]
-                             and str(ci).strip().lower() == str(h["city"]).strip().lower()]
+                             and _phrase(ci) == _phrase(h["city"])]
                 if len({e["mrf_url"] for e in hits}) == 1 and not same_city:
                     good = [(hospital_score(h["name"], h["city"], e["location_name"]), d, e) for e in hits]
                     status = "matched-city"

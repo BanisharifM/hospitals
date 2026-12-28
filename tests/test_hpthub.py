@@ -138,6 +138,20 @@ def test_hospital_score_city_bonus():
     assert hospital_score("Beaumont Hospital - Dearborn", "Dearborn", "Corewell Health Dearborn") > base
 
 
+def test_city_fallback_requires_an_unambiguous_city_phrase():
+    from hpthub.discover import hospital_score
+
+    loc = "Clinic (St. Louis)"
+    assert hospital_score("Mercy", "St Louis", loc) > name_score("Mercy", loc)
+    reg = pd.DataFrame([{"ccn": "999901", "name": "Mercy", "city": "St Louis", "domains": "a.org"},
+                        {"ccn": "999902", "name": "Hope", "city": "East St Louis", "domains": "a.org"}])
+    doms = pd.DataFrame([{"domain": "a.org", "found": True}])
+    entries = pd.DataFrame([{"domain": "a.org", "location_name": loc, "mrf_url": "u"}])
+    assert match(reg.head(1), doms, entries, universe=reg).loc[0, "match_status"] == "matched-city"
+    reg.loc[1, "city"] = "St.  Louis"
+    assert match(reg.head(1), doms, entries, universe=reg).loc[0, "match_status"] == "low-confidence"
+
+
 def test_plausible_size():
     from hpthub.discover import plausible_size
     assert not plausible_size(20, "application/octet-stream")
