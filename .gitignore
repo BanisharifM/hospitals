@@ -10,3 +10,5 @@ data/normalized/
 data/registry/.targets.csv
 # folder listings for GitHub Pages: scripts/build_pages.sh writes them into the published copy only
 data/**/index.html
+# Ignore any dotfile ending in .tmp because CSV staging files use .<name>.<hex>.tmp in any folder.
+.*.tmp

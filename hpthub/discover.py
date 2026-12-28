@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import progress
-from . import http, hpttxt, registry
+from . import guard, http, hpttxt, registry
 
 ROOT = registry.ROOT
 DISC_DIR = ROOT / "data" / "discovery"
@@ -660,7 +660,7 @@ def _formats(m: pd.DataFrame) -> pd.DataFrame:
 def add_head(m: pd.DataFrame) -> pd.DataFrame:
     """Step 2: HTTP HEAD every price-file link, plus its first 16 KB for last_updated_on."""
     m = m.drop(columns=[c for c in (*HEAD_COLS, "mrf_format") if c in m.columns])
-    urls = sorted({u for u in m["mrf_url"] if isinstance(u, str) and u.startswith("http")})
+    urls = sorted({u for u in m["mrf_url"] if guard.price_url_key(u) is not None})
     if urls:
         m = m.merge(head_all(urls), on="mrf_url", how="left")
     for c in HEAD_COLS:
@@ -672,7 +672,7 @@ def add_head(m: pd.DataFrame) -> pd.DataFrame:
 def carry_head(m: pd.DataFrame) -> pd.DataFrame:
     """Reuse HEAD results from the previous crawl for links it already checked."""
     p = DISC_DIR / "hospital_mrfs.csv"
-    old = pd.read_csv(p, dtype=str, keep_default_na=False) if p.exists() else pd.DataFrame()
+    old = guard.read_previous_csv(p)
     cols = [c for c in HEAD_COLS if c in old.columns]
     if "mrf_url" in old.columns and cols:
         m = m.merge(old[["mrf_url", *cols]].drop_duplicates("mrf_url"), on="mrf_url", how="left")
@@ -685,8 +685,11 @@ def carry_head(m: pd.DataFrame) -> pd.DataFrame:
 def run_head(path: Path | None = None) -> Path:
     """Step 2 on its own: HEAD the price-file links in an existing hospital_mrfs.csv."""
     p = path or DISC_DIR / "hospital_mrfs.csv"
-    m = add_head(pd.read_csv(p, dtype=str, keep_default_na=False))
-    m.to_csv(p, index=False)
+    previous = guard.read_previous_csv(guard.csv_target(p), required=True)
+    m = add_head(previous)
+    guard.check_not_smaller(p, len(m))
+    guard.check_price_floors(p, previous, m, head=True)
+    guard.replace_all([(p, m)])
     progress.finish(f"crawl done: {m['ccn'].nunique():,} hospitals, "
                     f"{m['mrf_url'].replace('', pd.NA).dropna().nunique():,} price-file links")
     return p
@@ -754,6 +757,13 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
 
 def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 16,
         head: bool = True) -> dict[str, Path]:
+    paths = {
+        "domains": DISC_DIR / "domains.csv",
+        "entries": DISC_DIR / "hpt_txt_entries.csv",
+        "hospital_mrfs": DISC_DIR / "hospital_mrfs.csv",
+    }
+    for path in paths.values():
+        guard.csv_target(path)
     reg = registry.load(reg_path)
     if limit:
         reg = reg.head(limit)
@@ -774,14 +784,16 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
     else:  # step 1 only: keep the last crawl's HEAD results for links seen before
         m = carry_head(m)
     DISC_DIR.mkdir(parents=True, exist_ok=True)
-    paths = {
-        "domains": DISC_DIR / "domains.csv",
-        "entries": DISC_DIR / "hpt_txt_entries.csv",
-        "hospital_mrfs": DISC_DIR / "hospital_mrfs.csv",
-    }
-    dom_df.sort_values("domain").to_csv(paths["domains"], index=False)
-    ent_df.sort_values(["domain", "location_name"]).to_csv(paths["entries"], index=False)
-    m.to_csv(paths["hospital_mrfs"], index=False)
+    frames = [(paths["domains"], dom_df.sort_values("domain")),
+              (paths["entries"], ent_df.sort_values(["domain", "location_name"])),
+              (paths["hospital_mrfs"], m)]
+    if not guard.shrink_allowed():
+        for path, frame in frames:
+            guard.check_not_smaller(path, len(frame))
+        guard.check_found_floor(paths["domains"], guard.read_previous_csv(paths["domains"]), dom_df)
+        path = paths["hospital_mrfs"]
+        guard.check_price_floors(path, guard.read_previous_csv(path), m, head=head)
+    guard.replace_all(frames)
     print(m["match_status"].value_counts().to_string())
     if not head:
         progress.report("step 1 of 2 done; cms-hpt.txt results saved", 1, 1, force=True)
