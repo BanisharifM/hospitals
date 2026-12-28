@@ -1,8 +1,15 @@
 """A failed download must leave the committed dataset alone (scripts irs990_schedule_h, fac_audits, exempt_eins)."""
 
+import csv
+import gzip
+import http.client
+import io
 import runpy
 from pathlib import Path
+from unittest.mock import Mock
 
+import requests
+from urllib3.response import HTTPResponse
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
@@ -15,6 +22,12 @@ class Failing:
     ok = False
     text = "RETURN_TYPE,XML_BATCH_ID,OBJECT_ID\n"
     headers = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
 
     def raise_for_status(self):
         pass
@@ -115,9 +128,10 @@ class JsonResp:
         return self._data
 
 
-class CsvResp:
+class CsvResp(requests.Response):
     def __init__(self, text):
-        self.content = text.encode("utf-8")
+        super().__init__()
+        self.raw = HTTPResponse(body=io.BytesIO(text.encode()), preload_content=False)
 
     def raise_for_status(self):
         pass
@@ -175,3 +189,64 @@ def test_care_compare_ccns_keeps_the_file_when_every_profile_is_empty(monkeypatc
     with pytest.raises(SystemExit):
         ns["main"]()
     assert existing.read_text() == DATASET
+
+
+def test_owner_join_uses_the_first_populated_ccn_per_row(monkeypatch, tmp_path):
+    from scripts import owners
+
+    class Joined(OwnersSession):
+        def get(self, url, **kwargs):
+            if url == ENROLLMENT_URL:
+                return CsvResp(" ccn ,Provider CCN,NPI,Enrollment ID\n ,12345,1234567890,A\n000099,8,,A\n,,1234567890,A\n")
+            if url == OWNERS_URL:
+                return CsvResp("Type - Owner,Enrollment ID,Organization Name - Owner\nO,A,Acme\n")
+            return super().get(url, **kwargs)
+
+    monkeypatch.setattr(owners.requests, "Session", Joined)
+    monkeypatch.setattr(owners, "NPI_OUT", tmp_path / "npi")
+    monkeypatch.setattr(owners, "OUT", tmp_path / "owners")
+    owners.main()
+    with owners.OUT.open() as f:
+        assert [row["ccn"] for row in csv.DictReader(f)] == ["000099", "012345"]
+    with owners.NPI_OUT.open() as f:
+        assert [row["ccn"] for row in csv.DictReader(f)] == ["012345"]
+
+
+@pytest.mark.parametrize("source", ["cms", "irs"])
+def test_registry_reads_compressed_csv_as_a_stream(source, monkeypatch, tmp_path):
+    from scripts import owners, exempt_eins
+
+    payload = ('CCN,NPI,ENROLLMENT ID,ORGANIZATION NAME\r\n000001,1234567890,A,"Valley\r\nClinic"\r\n'
+               if source == "cms" else 'EIN,NAME\r\n123456789,"Café\r\nClinic"\r\n')
+
+    class Compressed(OwnersSession):
+        def get(self, url, **kwargs):
+            if url == CATALOG:
+                return super().get(url, **kwargs)
+            assert kwargs.get("stream"), "request must stream the response"
+            data = OWNERS_CSV if url == OWNERS_URL else payload
+            response = requests.Response()
+            response.status_code = 200
+            body = gzip.compress(data.encode("latin1"))
+            wire = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nContent-Encoding: gzip\r\n\r\n" % len(body) + body
+            message = http.client.HTTPResponse(Mock(makefile=lambda *args: io.BytesIO(wire)))
+            message.begin()
+            response.raw = HTTPResponse(body=message, headers=dict(message.headers), preload_content=False)
+            return response
+
+    monkeypatch.setattr(requests, "Session", Compressed)
+    if source == "cms":
+        monkeypatch.setattr(owners, "OUT", tmp_path / "owners")
+        monkeypatch.setattr(owners, "NPI_OUT", tmp_path / "npi")
+        owners.main()
+        with owners.NPI_OUT.open(newline="") as f:
+            assert next(csv.DictReader(f))["enrolled_name"] == "Valley\r\nClinic"
+    else:
+        monkeypatch.setattr(exempt_eins, "ROOT", tmp_path)
+        monkeypatch.setattr(exempt_eins, "FILES", ["fixture"])
+        monkeypatch.setattr(exempt_eins, "OUT", tmp_path / "irs")
+        monkeypatch.setattr(exempt_eins, "XW", tmp_path / "eins")
+        exempt_eins.XW.write_text("ein\n12-3456789\n")
+        exempt_eins.main()
+        with exempt_eins.OUT.open(newline="") as f:
+            assert next(csv.DictReader(f))["irs_name"] == "Café\r\nClinic"

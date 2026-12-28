@@ -13,7 +13,6 @@ Usage: python scripts/exempt_eins.py
 from __future__ import annotations
 
 import csv
-import io
 import sys
 from pathlib import Path
 
@@ -21,6 +20,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from hpthub.http import csv_text  # noqa: E402
 from hpthub.guard import check_not_smaller  # noqa: E402
 
 XW = ROOT / "data" / "ccn_ein.csv"
@@ -40,17 +40,18 @@ def main() -> None:
     s.headers.update(UA)
     found: dict[str, tuple] = {}
     for f in FILES:
-        r = s.get(f"{BASE}/{f}", timeout=600)
-        if r.status_code != 200:
-            print(f"{f}: HTTP {r.status_code}")
-            continue
-        n = 0
-        for row in csv.DictReader(io.StringIO(r.content.decode("latin-1"))):
-            n += 1
-            e = row.get("EIN", "").strip()
-            if e in want:
-                found[e] = tuple(row.get(k, "").strip() for k in
-                                 ("NAME", "SUBSECTION", "FILING_REQ_CD", "ASSET_AMT", "INCOME_AMT", "REVENUE_AMT"))
+        with s.get(f"{BASE}/{f}", timeout=600, stream=True) as r:
+            if r.status_code != 200:
+                print(f"{f}: HTTP {r.status_code}")
+                continue
+            n = 0
+            with csv_text(r, "latin-1") as text:
+                for row in csv.DictReader(text):
+                    n += 1
+                    e = row.get("EIN", "").strip()
+                    if e in want:
+                        found[e] = tuple(row.get(k, "").strip() for k in
+                                         ("NAME", "SUBSECTION", "FILING_REQ_CD", "ASSET_AMT", "INCOME_AMT", "REVENUE_AMT"))
         print(f"{f}: {n} organizations, {len(found)} of {len(want)} hospital EINs found so far", flush=True)
     check_not_smaller(OUT, len(found))
     OUT.parent.mkdir(parents=True, exist_ok=True)

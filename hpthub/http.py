@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass
 
 import requests
@@ -24,6 +25,13 @@ def session(retries: int = 3) -> requests.Session:
     s.mount("http://", adapter)
     s.mount("https://", adapter)
     return s
+
+
+def csv_text(response: requests.Response, encoding: str, errors: str = "strict") -> io.TextIOWrapper:
+    response.raw.decode_content = True
+    # Let the text reader finish its buffered records after the HTTP connection reaches EOF.
+    response.raw.auto_close = False
+    return io.TextIOWrapper(response.raw, encoding=encoding, errors=errors, newline="")
 
 
 @dataclass

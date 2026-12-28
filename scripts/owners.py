@@ -15,17 +15,17 @@ Usage: python scripts/owners.py
 from __future__ import annotations
 
 import csv
-import io
 import json
 import re
 import sys
-import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from hpthub.http import csv_text  # noqa: E402
 from hpthub.guard import check_not_smaller  # noqa: E402
 
 OUT = ROOT / "data" / "registry" / "hospital_owners.csv"
@@ -79,33 +79,48 @@ def latest_csv(sess, cat, title: str) -> str:
     raise SystemExit(f"not in catalog: {title}; hospital titles: {near}")
 
 
-def rows(sess, url: str) -> list[dict]:
-    r = sess.get(url, timeout=600)
-    r.raise_for_status()
-    rd = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig", "replace"))))
-    print(f"  {len(rd)} rows; columns: {list(rd[0])[:40]}")
-    return rd
+@contextmanager
+def rows(sess, url: str):
+    with sess.get(url, timeout=600, stream=True) as response:
+        response.raise_for_status()
+        with csv_text(response, "utf-8-sig", errors="replace") as text:
+            reader = csv.DictReader(text)
+            reader.fieldnames = [name.strip().upper() for name in reader.fieldnames or []]
+            print(f"  columns: {reader.fieldnames[:40]}")
+            yield reader
 
 
-def col(row: dict, *names: str) -> str:
-    for n in names:
-        for k in row:
-            if k.strip().upper() == n:
-                return (row[k] or "").strip()
-    return ""
+def col(row: dict, name: str) -> str:
+    return (row.get(name) or "").strip()
 
 
 def main() -> None:
     s = requests.Session()
     s.headers.update(UA)
     cat = s.get(CATALOG, timeout=300).json()
-    enr = rows(s, latest_csv(s, cat, "Hospital Enrollments"))
-    own = rows(s, latest_csv(s, cat, "Hospital All Owners"))
     npis = {}  # (ccn, npi) -> enrolled organization name
-    for r in enr:
-        ccn, npi = col(r, "CCN", "PROVIDER CCN"), col(r, "NPI")
-        if ccn and re.fullmatch(r"[12]\d{9}", npi):
-            npis[(ccn.zfill(6), npi)] = col(r, "ORGANIZATION NAME")
+    ccn_of: dict[str, set[str]] = {}
+    with rows(s, latest_csv(s, cat, "Hospital Enrollments")) as enr:
+        aliases = [name for name in ("CCN", "PROVIDER CCN") if name in enr.fieldnames]
+        for r in enr:
+            ccn = next((v for key in aliases if (v := col(r, key))), "")
+            if not ccn:
+                continue
+            ccn = ccn.zfill(6)
+            npi, eid = col(r, "NPI"), col(r, "ENROLLMENT ID")
+            if re.fullmatch(r"[12]\d{9}", npi):
+                npis[(ccn, npi)] = col(r, "ORGANIZATION NAME")
+            if eid:
+                ccn_of.setdefault(eid, set()).add(ccn)
+    out = []
+    with rows(s, latest_csv(s, cat, "Hospital All Owners")) as own:
+        for r in own:
+            if col(r, "TYPE - OWNER") != "O":
+                continue  # organizations only, no individuals
+            for ccn in ccn_of.get(col(r, "ENROLLMENT ID"), ()):
+                out.append({"ccn": ccn, "owner": col(r, "ORGANIZATION NAME - OWNER"),
+                            "role": col(r, "ROLE TEXT - OWNER"), "pct": col(r, "PERCENTAGE OWNERSHIP"),
+                            "for_profit": col(r, "FOR PROFIT - OWNER")})
     check_not_smaller(NPI_OUT, len(npis))
     with NPI_OUT.open("w", newline="") as f:
         w = csv.writer(f)
@@ -113,20 +128,6 @@ def main() -> None:
         for (c, n), name in sorted(npis.items()):
             w.writerow([c, n, name])
     print(f"{len(npis)} CCN-NPI pairs for {len({c for c, _ in npis})} CCNs -> {NPI_OUT}")
-    ccn_of: dict[str, set[str]] = {}
-    for r in enr:
-        ccn = col(r, "CCN", "PROVIDER CCN")
-        eid = col(r, "ENROLLMENT ID")
-        if ccn and eid:
-            ccn_of.setdefault(eid, set()).add(ccn.zfill(6))
-    out = []
-    for r in own:
-        if col(r, "TYPE - OWNER") != "O":
-            continue  # organizations only, no individuals
-        for ccn in ccn_of.get(col(r, "ENROLLMENT ID"), ()):
-            out.append({"ccn": ccn, "owner": col(r, "ORGANIZATION NAME - OWNER"),
-                        "role": col(r, "ROLE TEXT - OWNER"), "pct": col(r, "PERCENTAGE OWNERSHIP"),
-                        "for_profit": col(r, "FOR PROFIT - OWNER")})
     print(f"{len(out)} organization owner rows for {len({o['ccn'] for o in out})} CCNs")
 
     # Public companies that own US hospitals, matched by owner name. Each links to its SEC EDGAR
