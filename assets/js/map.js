@@ -41,13 +41,13 @@ export function createMap({ svg, box, tip, states, onSelect }) {
      <g class="labels">${labelled.map((s) => {
        const [dx, dy] = LABEL_NUDGE[s.abbr] || [0, 0];
        const x = s.cx + dx;
-       return `<text class="lbl${OFF_SHAPE.has(s.abbr) ? " off" : ""}" data-lbl="${s.abbr}" x="${x}" y="${s.cy + dy}"><tspan class="ab" x="${x}" dy="-0.35em">${s.abbr}</tspan><tspan class="v" x="${x}" dy="1.15em"></tspan></text>`;
+       return `<text class="lbl" data-lbl="${s.abbr}" x="${x}" y="${s.cy + dy}"><tspan class="ab" x="${x}" dy="-0.35em">${s.abbr}</tspan><tspan class="v" x="${x}" dy="1.15em"></tspan></text>`;
      }).join("")}</g>
      <g>${small.map((c) => `<path class="callout-line" d="M${shapes[c.abbr].cx},${shapes[c.abbr].cy} L${CALLOUT_X},${c.y}"></path>`).join("")}</g>
      <g>${small.map((c) => `<g class="callout" data-st="${c.abbr}" tabindex="0" role="button"><rect x="${CALLOUT_X + 2}" y="${c.y - 7.5}" width="15" height="15" rx="3"></rect><text x="${CALLOUT_X + 21}" y="${c.y + 4}"></text></g>`).join("")}</g>`;
 
   const hide = () => tip.classList.remove("on");
-  let current = { metric: "pct", stats: {}, selected: "" };
+  let current = { stats: {}, selected: "" };
 
   function show(e, abbr) {
     const s = current.stats[abbr];
@@ -76,7 +76,7 @@ export function createMap({ svg, box, tip, states, onSelect }) {
   });
 
   return function paint(metric, stats, selected) {
-    current = { metric, stats, selected };
+    current = { stats, selected };
     for (const p of svg.querySelectorAll("path.st")) {
       const s = stats[p.dataset.st];
       p.style.fill = s ? `var(--m${binOf(metric, valueOf(metric, s))})` : "var(--m-none)";
