@@ -19,7 +19,6 @@ import io
 import json
 import re
 import sys
-import time
 from pathlib import Path
 
 import requests
@@ -27,12 +26,14 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from hpthub.guard import check_not_smaller  # noqa: E402
+from scripts.validate_domains import CCN_PATTERN  # noqa: E402
 
 OUT = ROOT / "data" / "registry" / "hospital_owners.csv"
 NPI_OUT = ROOT / "data" / "registry" / "ccn_npi.csv"
 CATALOG = "https://data.cms.gov/data.json"
 UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
                     "+https://github.com/Moqri-Lab/hospitals)"}
+CCN_SUFFIX = re.compile(r"[A-Z]|[0-9]{2,3}")
 STOP = {"INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "LLC", "LP", "LTD", "THE",
         "HOLDINGS", "HOLDING", "GROUP", "PLC", "NV", "DE", "OF", "AND"}
 
@@ -110,15 +111,24 @@ def main() -> None:
         if not ccn:
             continue
         name = col(r, "ORGANIZATION NAME")
-        if len(ccn) > 6:
-            prefix, suffix = ccn[:6], ccn[6:]
+        prefix, suffix = ccn[:6], ccn[6:]
+        # CMS sometimes omits the state prefix's leading zero. Prefer an existing full CCN.
+        if (len(ccn) >= 6 and prefix.upper() not in names and not ccn.startswith("0")
+                and "0" + ccn[:5] in names and CCN_SUFFIX.fullmatch(ccn[5:])):
+            prefix, suffix = "0" + ccn[:5], ccn[5:]
+        if suffix:
             enrolled = norm(name)
-            if (prefix[2].isalpha() or not re.fullmatch(r"[A-Z]|[0-9]{2,3}", suffix)
+            # Distinct part units (letter in position three) never fold into a parent.
+            if (prefix[2].isalpha() or not CCN_SUFFIX.fullmatch(suffix)
                     or not enrolled or enrolled not in names.get(prefix, ())):
                 print(f"Skipping suffixed CCN {ccn}: {name}")
                 continue
             ccn = prefix
-        ccn = ccn.zfill(6)
+        normalized = ccn.upper().zfill(6)
+        if not CCN_PATTERN.fullmatch(normalized):
+            print(f"Skipping invalid CCN {ccn}: {name}")
+            continue
+        ccn = normalized
         npi = col(r, "NPI")
         if re.fullmatch(r"[12]\d{9}", npi):
             npis[(ccn, npi)] = name

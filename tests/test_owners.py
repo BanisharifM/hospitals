@@ -12,6 +12,8 @@ def test_only_corroborated_suffixes_join_both_outputs(tmp_path, monkeypatch, cap
         "070010,Bridgeport Hospital,\n"
         "200039,Maine General Medical Center,Mainegeneral Medical Center\n"
         "194087,Freedom Behavioral Hospital Of Monroe,\n"
+        "70111A,Federal Hospital,\n"
+        "070111,Other Hospital,\n"
         "22S083,Needham Unit,\n"
     )
     cases = [
@@ -23,7 +25,21 @@ def test_only_corroborated_suffixes_join_both_outputs(tmp_path, monkeypatch, cap
         ("99999901", "Bridgeport Hospital", None),
         ("22S083A", "Needham Unit", None),
         ("070010A", "", None),
+        ("0700101", "Bridgeport Hospital", None),
+        ("0700100001", "Bridgeport Hospital", None),
+        ("070010AB", "Bridgeport Hospital", None),
+        ("070010a", "Bridgeport Hospital", None),
         ("070010??", "Bridgeport Hospital", None),
+        ("7001001", "Bridgeport Hospital", "070010"),
+        ("70010001", "Bridgeport Hospital", "070010"),
+        ("70010A", "Bridgeport Hospital", "070010"),
+        ("70010B", "Other Hospital", None),
+        ("700101", "Existing Enrollment", "700101"),
+        ("70111A", "Other Hospital", "70111A"),
+        ("01014f", "Federal Hospital", "01014F"),
+        ("ABCDEF", "Malformed", None),
+        ("01 014", "Malformed", None),
+        ("N/A", "Malformed", None),
         ("70010", "Existing Enrollment", "070010"),
         ("22S083", "Needham Unit", "22S083"),
         ("", "Missing CCN", None),
