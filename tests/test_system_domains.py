@@ -89,6 +89,17 @@ def test_state_like_name_word_is_not_a_trailing_state_check(tmp_path, monkeypatc
     assert assigned_system("Annex St", "OH") == "Walk"
 
 
+def test_domain_leads_and_discovery_keep_alternate_hosts():
+    from hpthub.registry import base_domain, candidate_hosts
+    for suffix in ("health", "info", "care", "io", "hospital"):
+        domain = f"clinic.{suffix}"
+        assert base_domain("mrf." + domain) == domain
+        assert base_domain("patient.cms." + domain) == domain
+        assert candidate_hosts("www." + domain) == ["www." + domain, domain]
+        assert candidate_hosts(domain) == [domain, "www." + domain]
+    assert candidate_hosts("clinic.us") == ["clinic.us", "www.clinic.us"]
+
+
 def test_state_check_after_a_space(tmp_path, monkeypatch):
     from hpthub import registry
     monkeypatch.setattr(registry, "REG_DIR", tmp_path)

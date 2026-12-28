@@ -79,7 +79,7 @@ def host_of(url: str) -> str:
     return h
 
 
-_COMMON_SUFFIXES = {"org", "com", "net", "gov", "edu"}
+_COMMON_SUFFIXES = {"org", "com", "net", "gov", "edu", "health", "info", "care", "io", "hospital"}
 
 
 def base_domain(host: str) -> str:
@@ -102,7 +102,7 @@ def candidate_hosts(*urls: str) -> list[str]:
         if not h or is_vendor_host(h):
             continue
         b = base_domain(h)
-        candidates = (h, "www." + b, b) if b.rsplit(".", 1)[-1] in _COMMON_SUFFIXES else (h,)
+        candidates = (h, "www." + b, b) if b.count(".") == 1 or b.rsplit(".", 1)[-1] in _COMMON_SUFFIXES else (h,)
         for cand in candidates:
             if cand and cand not in out:
                 out.append(cand)
