@@ -145,6 +145,7 @@ def fetch_archive(sess, host: str):
 
 
 _CC_INDEXES: list[str] = []
+_CC_RECORD_SECONDS = 60
 _CC_MAX_RECORD_BYTES = 5_000_000  # Bound recovery memory for the whole WARC record, including headers.
 
 
@@ -171,9 +172,10 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
             off, ln = int(c["offset"]), int(c["length"])
             if not 0 < ln <= _CC_MAX_RECORD_BYTES:
                 continue
+            deadline = time.monotonic() + _CC_RECORD_SECONDS
             with sess.get(f"https://data.commoncrawl.org/{c['filename']}", stream=True,
                           headers={"Range": f"bytes={off}-{off + ln - 1}", "Accept-Encoding": "identity"},
-                          timeout=60) as w:
+                          timeout=_CC_RECORD_SECONDS) as w:
                 if w.status_code != 206 or int(w.headers.get("Content-Length", ln)) != ln:
                     continue
                 end = off + ln - 1
@@ -183,13 +185,19 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
                 decoder = zlib.decompressobj(wbits=31)
                 rec = bytearray()
                 received = 0
-                for chunk in w.raw.stream(64 * 1024, decode_content=False):
+                # read1 returns available data without waiting to fill a whole chunk.
+                while time.monotonic() < deadline:
+                    chunk = w.raw.read1(64 * 1024, decode_content=False)
+                    if not chunk:
+                        break
                     received += len(chunk)
                     if received > ln:
                         break
                     rec.extend(decoder.decompress(chunk, max_length=_CC_MAX_RECORD_BYTES + 1 - len(rec)))
                     if len(rec) > _CC_MAX_RECORD_BYTES:
                         break
+                if time.monotonic() >= deadline:
+                    continue
                 if received != ln or len(rec) > _CC_MAX_RECORD_BYTES or not decoder.eof or decoder.unused_data:
                     continue
             # WARC headers, blank line, HTTP headers, blank line, body

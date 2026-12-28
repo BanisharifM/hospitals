@@ -3,6 +3,7 @@ import json
 import threading
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -11,7 +12,7 @@ from hpthub import discover
 
 
 @pytest.mark.parametrize("case", ["valid", "ignored range", "over budget", "incomplete", "trailing data",
-                                  "wrong range", "missing range", "invalid total",
+                                  "wrong range", "missing range", "invalid total", "slow stream", "late completion",
                                   "large index length", "empty range", "large header length", "long stream", "short stream"])
 def test_commoncrawl_record(case, monkeypatch):
     body = b"".join(f"location-name: Hospital {n}\n".encode() for n in range(30000))
@@ -30,6 +31,9 @@ def test_commoncrawl_record(case, monkeypatch):
     seen = []
     allowances = []
     first_allowances = []
+    elapsed = 0
+    if case in ("slow stream", "late completion"):
+        monkeypatch.setattr(discover, "time", SimpleNamespace(monotonic=lambda: elapsed))
     inflater = zlib.decompressobj
 
     class Meter:
@@ -37,8 +41,12 @@ def test_commoncrawl_record(case, monkeypatch):
             self.inner = inflater(*args, **kwargs)
 
         def decompress(self, data, max_length=0):
+            nonlocal elapsed
             allowances.append(max_length)
-            return self.inner.decompress(data, max_length)
+            out = self.inner.decompress(data, max_length)
+            if case == "slow stream" or (case == "late completion" and self.inner.eof):
+                elapsed = 61
+            return out
 
         def __getattr__(self, name):
             return getattr(self.inner, name)
@@ -104,6 +112,8 @@ def test_commoncrawl_record(case, monkeypatch):
     assert seen == ([] if case in ("large index length", "empty range") else [f"bytes=12-{11 + length}"])
     if case in ("ignored range", "large header length", "wrong range", "missing range", "invalid total"):
         assert not allowances
+    if case == "slow stream":
+        assert len(allowances) == 1
     if case == "valid":
         assert result == (body, api + "?url=hospital.test/cms-hpt.txt", "2026-01-01")
         assert streamed == [True]
