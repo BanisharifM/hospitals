@@ -41,7 +41,7 @@ def check_disk_space(directory, required_bytes=0, min_free_space=MIN_FREE_SPACE)
 
     return free_space - min_free_space
 
-def write_chunks(file, chunks, directory, record, min_free_space=MIN_FREE_SPACE):
+def write_chunks(file, chunks, directory, record, digest, min_free_space):
     remaining = 0
 
     for chunk in chunks:
@@ -53,37 +53,37 @@ def write_chunks(file, chunks, directory, record, min_free_space=MIN_FREE_SPACE)
             remaining = min(available, DISK_CHECK_INTERVAL)
 
         file.write(chunk)
+        digest.update(chunk)
         remaining -= len(chunk)
         record["bytes"] = file.tell()
 
-def get_mrf_urls(ccn):
-    urls = {}
-
-    with MRF_FILE.open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
-
-        for row in reader:
-            if row["ccn"] != ccn:
+def get_mrf_url_groups(ccns, catalog=None):
+    groups = {ccn: {} for ccn in ccns}
+    with (catalog or MRF_FILE).open(encoding="utf-8-sig", newline="") as file:
+        for row in csv.DictReader(file):
+            urls = groups.get(row["ccn"])
+            if urls is None or not row["match_status"].startswith("matched"):
                 continue
-
-            if not row["match_status"].startswith("matched"):
-                continue
-
             url = row["mrf_url"].strip()
-
             if url and url not in urls:
                 urls[url] = row["mrf_format"].strip().lower()
+    return groups
 
-    return urls
 
-def calculate_sha256(path):
-    sha256 = hashlib.sha256()
+def get_mrf_urls(ccn):
+    return get_mrf_url_groups([ccn])[ccn]
 
+
+def file_digest(path):
+    digest = hashlib.sha256()
     with path.open("rb") as file:
         for chunk in iter(lambda: file.read(CHUNK_SIZE), b""):
-            sha256.update(chunk)
+            digest.update(chunk)
+    return digest
 
-    return sha256.hexdigest()
+
+def calculate_sha256(path):
+    return file_digest(path).hexdigest()
 
 def write_manifest(record):
     manifest = Path(record["path"]).parent / "manifest.csv"
@@ -166,6 +166,7 @@ def validate_partial_response(response, offset, expected_etag):
     return total
 
 def save_gzip(response, temporary, destination, record, min_free_space=MIN_FREE_SPACE):
+    digest = hashlib.sha256()
     raw = response.raw
     raw.decode_content = False
 
@@ -174,7 +175,7 @@ def save_gzip(response, temporary, destination, record, min_free_space=MIN_FREE_
             with temporary.open("wb") as file:
                 chunks = iter(lambda: source.read(CHUNK_SIZE), b"")
                 write_chunks(
-                    file, chunks, destination.parent, record, min_free_space
+                    file, chunks, destination.parent, record, digest, min_free_space
                 )
 
     except (EOFError, zlib.error, HTTPError) as error:
@@ -192,6 +193,7 @@ def save_gzip(response, temporary, destination, record, min_free_space=MIN_FREE_
         raise ValueError("Expected a ZIP inside the gzip response")
 
     temporary.replace(destination)
+    record["sha256"] = digest.hexdigest()
 
     return destination
 
@@ -263,11 +265,13 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
                     etag_file.unlink(missing_ok=True)
                     raise
 
+                digest = file_digest(temporary)
                 mode = "ab"
 
             elif status == 200:
                 expected_size = h.get("Content-Length")
                 etag_file.unlink(missing_ok=True)
+                digest = hashlib.sha256()
                 mode = "wb"
 
             else:
@@ -281,7 +285,7 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
                         etag_file.write_text(etag)
 
                 chunks = response.iter_content(chunk_size=CHUNK_SIZE)
-                write_chunks(file, chunks, destination.parent, record, min_free_space)
+                write_chunks(file, chunks, destination.parent, record, digest, min_free_space)
 
     actual_size = temporary.stat().st_size
 
@@ -296,6 +300,7 @@ def _transfer(url, destination, temporary, etag_file, record, min_free_space):
         raise ValueError("Invalid ZIP archive")
 
     temporary.replace(destination)
+    record["sha256"] = digest.hexdigest()
     etag_file.unlink(missing_ok=True)
 
     return destination
@@ -325,13 +330,7 @@ def download_mrf(ccn, url, filename, *, out=None, min_free_gb=None):
     }
 
     try:
-
-        path = download_file(url, destination, record, min_free_space)
-
-        record["bytes"] = path.stat().st_size
-        record["sha256"] = calculate_sha256(path)
-
-        return path
+        return download_file(url, destination, record, min_free_space)
 
     except Exception as error:
         record["error"] = str(error)

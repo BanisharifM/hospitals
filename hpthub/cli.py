@@ -55,16 +55,19 @@ def cmd_site(a):
     print(f"site data -> {p}")
 
 def cmd_download(a):
-    from .download import get_mrf_urls, download_mrf
+    from .download import get_mrf_url_groups, download_mrf
 
     if os.getenv("GITHUB_ACTIONS") and not a.dry_run:
         sys.exit("MRF downloads must be run locally.")
 
     failed = False
 
-    for ccn in dict.fromkeys(a.ccn):
-        urls = get_mrf_urls(ccn)
+    try:
+        groups = get_mrf_url_groups(a.ccn, a.catalog)
+    except FileNotFoundError as error:
+        sys.exit(f"MRF catalog not found: {error.filename}. Supply its path with --catalog.")
 
+    for ccn, urls in groups.items():
         if not urls:
             print(f"{ccn}: No matching MRF found")
             failed = True
@@ -119,6 +122,8 @@ def main(argv=None):
         default=None,
         help="Custom directory for downloaded files and manifest"
     )
+
+    s.add_argument("--catalog", type=Path, help="Path to hospital_mrfs.csv (default: checkout catalog)")
 
     s.add_argument(
         "--min-free-gb",

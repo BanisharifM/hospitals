@@ -123,7 +123,8 @@ The **discover** GitHub Action runs this weekly and on demand
 
 The downloader retrieves machine-readable files (MRFs) for
 selected hospitals using their CMS Certification Numbers (CCNs).
-It reads matched URLs from `data/discovery/hospital_mrfs.csv`.
+It reads matched URLs from `data/discovery/hospital_mrfs.csv` in the checkout.
+If you installed the package without the data, pass `--catalog /path/to/hospital_mrfs.csv`.
 
 Preview the selected files without downloading them:
 

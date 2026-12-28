@@ -1,3 +1,4 @@
+import hashlib
 import gzip
 import zipfile
 import csv
@@ -84,7 +85,8 @@ def test_404_is_logged(mock_http, tmp_path):
     assert row["http_status"] == "404"
     assert row["error"]
 
-def test_resume_partial_file(mock_http):
+def test_resume_partial_file(mock_http, monkeypatch):
+    monkeypatch.setattr(download, "calculate_sha256", lambda path: pytest.fail("reread completed file"))
     url = "https://example.org/a.csv"
 
     mock_http.side_effect = [
@@ -110,8 +112,11 @@ def test_resume_partial_file(mock_http):
     assert request.headers["Range"] == "bytes=3-"
     assert request.headers["If-Range"] == '"v1"'
     assert path.read_bytes() == b"abcdef"
+    with (path.parent / "manifest.csv").open() as f:
+        assert list(csv.DictReader(f))[-1]["sha256"] == hashlib.sha256(b"abcdef").hexdigest()
 
-def test_gzip_preserves_zip(mock_http):
+def test_gzip_preserves_zip(mock_http, monkeypatch):
+    monkeypatch.setattr(download, "calculate_sha256", lambda path: pytest.fail("reread completed file"))
     buffer = BytesIO()
 
     with zipfile.ZipFile(buffer, "w") as archive:
@@ -130,6 +135,8 @@ def test_gzip_preserves_zip(mock_http):
     )
 
     assert path.read_bytes() == original
+    with (path.parent / "manifest.csv").open() as f:
+        assert next(csv.DictReader(f))["sha256"] == hashlib.sha256(original).hexdigest()
 
 @pytest.mark.parametrize("etag, byte_range, message", [
     ('"v2"', "bytes 3-5/6", "Remote file has changed"),
@@ -209,7 +216,7 @@ def test_cli_dry_run(mock_http, monkeypatch, capsys, tmp_path):
     url = "https://example.org/a.csv"
 
     monkeypatch.setattr(
-        download, "get_mrf_urls", lambda ccn: {url: "csv"}
+        download, "get_mrf_url_groups", lambda ccns, catalog: {c: {url: "csv"} for c in ccns}
     )
 
     cli.main(["download", "--ccn", "042012", "042012", "--dry-run"])
@@ -307,7 +314,7 @@ def test_cli_custom_output(mock_http, tmp_path, monkeypatch):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
     url = "https://example.org/a.csv"
-    monkeypatch.setattr(download, "get_mrf_urls", lambda ccn: {url: "csv"})
+    monkeypatch.setattr(download, "get_mrf_url_groups", lambda ccns, catalog: {c: {url: "csv"} for c in ccns})
 
     out = tmp_path / "custom downloads"
     args = ["download", "--ccn", "042012", "--out", str(out)]
@@ -373,3 +380,20 @@ def test_min_free_gb_option(mock_http, tmp_path):
         )
 
     assert path.read_bytes() == b"abc"
+
+def test_cli_selects_in_argument_order_from_one_catalog_scan(tmp_path, capsys):
+    catalog = tmp_path / "catalog.csv"
+    catalog.write_text("ccn,match_status,mrf_url,mrf_format\n"
+                       "A,matched,a,json\nB,matched,b,csv\nA,matched-manual,c,csv\nA,matched,a,zip\n")
+    with patch.object(download.csv, "DictReader", wraps=csv.DictReader) as scans:
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["download", "--catalog", str(catalog), "--dry-run", "--ccn", "B", "C", "A", "B"])
+    assert exc.value.code == 1
+    assert capsys.readouterr().out.splitlines() == ["B: b", "C: No matching MRF found", "A: a", "A: c"]
+    assert scans.call_count == 1
+
+
+def test_missing_catalog_explains_how_to_supply_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(download, "MRF_FILE", tmp_path / "missing.csv")
+    with pytest.raises(SystemExit, match=r"missing.csv.*--catalog"):
+        cli.main(["download", "--dry-run", "--ccn", "A"])
