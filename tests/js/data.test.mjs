@@ -21,6 +21,18 @@ test("every state in the data has a name, and the statuses add up", () => {
   assert.equal(filterHospitals(hospitals, defaultQuery()).length, nation.covered + nation.mayBeExempt);
 });
 
+function assertFullWebUrl(url) {
+  assert.match(url, /^https?:\/\/[^/\\?#\s]/i);
+  assert.ok(new URL(url).hostname);
+}
+
+test("price file validation requires an explicit web address but permits spaces in paths", () => {
+  for (const url of ["https://?", "https:///example.org", "https:example.org", "ftp://example.org", "https://example.org:bad"]) {
+    assert.throws(() => assertFullWebUrl(url), url);
+  }
+  assertFullWebUrl("http://example.org/a b.csv");
+});
+
 test("no price-file link reaches the page unless it is a full http(s) link", () => {
-  for (const f of hospitals.flatMap((h) => h.files)) assert.ok(f.url === "" || /^https?:\/\/[^/]/i.test(f.url));
+  for (const f of hospitals.flatMap((h) => h.files)) if (f.url !== "") assertFullWebUrl(f.url);
 });
