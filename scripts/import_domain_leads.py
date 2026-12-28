@@ -33,6 +33,8 @@ Usage: python scripts/import_domain_leads.py tpafs path/to/machine_readable_link
 """
 
 import csv
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -214,10 +216,14 @@ def zip_centroids() -> dict[str, tuple[float, float]]:
 
 
 def _km(a, b) -> float:
-    import math
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
     return 12742 * math.asin(math.sqrt(h))
+
+
+def _zip5(value) -> str:
+    m = re.fullmatch(r"([0-9]{5})(?:-?[0-9]{4})?", str(value).strip())
+    return m[1] if m and m[1] != "00000" else ""
 
 
 def osm(_path: str = "") -> dict[str, str]:
@@ -244,11 +250,15 @@ def osm(_path: str = "") -> dict[str, str]:
     print(f"{len(els)} OpenStreetMap hospitals with a website")
     zc = zip_centroids()
     cms = load_cms()
-    cms["zip5"] = cms["zip"].astype(str).str[:5]
-    pts = [(c, n, zc.get(z)) for c, n, z in zip(cms["ccn"], cms["name"], cms["zip5"])]
+    by_band: dict[int, list] = {}
     by_zip: dict[str, list] = {}
-    for c, n, z in zip(cms["ccn"], cms["name"], cms["zip5"]):
-        by_zip.setdefault(z, []).append((c, n))
+    for c, n, raw in zip(cms["ccn"], cms["name"], cms["zip"]):
+        z = _zip5(raw)
+        if z:
+            by_zip.setdefault(z, []).append((c, n))
+            point = zc.get(z)
+            if point:
+                by_band.setdefault(math.floor(point[0] * 4), []).append((c, n, point))
     best: dict[str, tuple[float, dict, list[str]]] = {}
     for e in els:
         t = e.get("tags", {})
@@ -265,11 +275,14 @@ def osm(_path: str = "") -> dict[str, str]:
         if not doms:
             continue
         pool = {}
-        if lat is not None:
-            for c, n, p in pts:
-                if p and abs(p[0] - lat) < 0.3 and abs(p[1] - lon) < 0.4 and _km(p, (lat, lon)) <= 25:
-                    pool[c] = n
-        for c, n in by_zip.get(str(t.get("addr:postcode", ""))[:5], []):
+        if lat is not None and lon is not None:
+            # A quarter degree of latitude spans more than 25 km.
+            band = math.floor(lat * 4)
+            for adjacent in (band - 1, band, band + 1):
+                for c, n, point in by_band.get(adjacent, ()):
+                    if _km(point, (lat, lon)) <= 25:
+                        pool[c] = n
+        for c, n in by_zip.get(_zip5(t.get("addr:postcode")), ()):
             pool[c] = n
         if not pool:
             continue
