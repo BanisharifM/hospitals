@@ -22,7 +22,7 @@ def test_a_prefix_before_an_apostrophe_keeps_its_capital():
     assert title_case("O'BRIEN COMMUNITY HOSPITAL") == "O'Brien Community Hospital"
 
 
-def test_other_words_are_unchanged_from_str_title():
+def test_ordinary_names_are_title_cased_and_trimmed():
     assert title_case("  ELIZA COFFEE MEMORIAL HOSPITAL ") == "Eliza Coffee Memorial Hospital"
     assert title_case("") == ""
 
