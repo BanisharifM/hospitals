@@ -23,7 +23,8 @@ const labelOf = (metric, s) => metric === "count" ? String(s.total) : s.pct === 
 const accessibleName = (s) => `${s.name}: ${labelOf("pct", s)}${s.pct === null ? "" : " compliant"}, ${s.total} hospitals`;
 
 export function legendHtml(metric) {
-  const scale = BIN_NAMES[metric].map((t, i) => `<span><i style="background:var(--m${i})"></i><em>${t}</em></span>`).join("");
+  const swatch = (label, bin) => `<span><i style="background:${fillOf(bin)}"></i><em>${label}</em></span>`;
+  const scale = BIN_NAMES[metric].map(swatch).join("") + (metric === "pct" ? swatch("Not applicable", -1) : "");
   const note = metric === "pct" ? "Share of covered hospitals with a compliant cms-hpt.txt" : "Hospitals per state (including exempt)";
   return `<div class="legend-scale">${scale}</div><span>${note}</span>`;
 }

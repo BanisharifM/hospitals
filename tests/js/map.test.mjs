@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dataOf, row } from "./fixture.mjs";
-import { createMap } from "../../assets/js/map.js";
+import { createMap, legendHtml } from "../../assets/js/map.js";
 
 function draw(pct, metric = "pct") {
   const node = { style: {}, dataset: { st: "UT", lbl: "UT" }, classList: { toggle() {}, add() {} },
@@ -19,6 +19,8 @@ function draw(pct, metric = "pct") {
 test("an exempt only state has counts but no compliance rate", () => {
   const { node, tip } = draw(null);
   assert.equal(node.style.fill, "var(--m-none)");
+  assert.ok(legendHtml("pct").includes(`background:${node.style.fill}"></i><em>Not applicable</em>`));
+  assert.doesNotMatch(legendHtml("count"), /Not applicable/);
   assert.equal(node.textContent, "Not applicable");
   assert.match(node["aria-label"], /Not applicable.*200 hospitals/);
   assert.doesNotMatch(node["aria-label"], /compliant|%/);
