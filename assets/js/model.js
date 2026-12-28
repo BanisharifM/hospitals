@@ -49,6 +49,12 @@ function statusOf(r) {
   return "amber";
 }
 
+function parseConfidence(value) {
+  const text = String(value ?? "").trim();
+  const n = Number(text);
+  return text && Number.isFinite(n) ? n : null;
+}
+
 function fileOf(r, nameCase) {
   const size = parseFloat(r.mrf_size_mb);
   const locations = String(r.location_name ?? "").split(";").map((s) => s.trim()).filter(Boolean);
@@ -63,7 +69,7 @@ function fileOf(r, nameCase) {
     httpCode: String(r.mrf_http_status ?? "").split(".")[0],
     viaGet: /^GET/.test(r.mrf_check_method || ""),
     matchStatus: r.match_status || "",
-    confidence: r.confidence === "" || r.confidence == null ? null : +r.confidence,
+    confidence: parseConfidence(r.confidence),
     raw: r,
   };
 }
@@ -82,7 +88,7 @@ export function buildHospitals(data) {
     const listed = files.find((f) => f.name)?.name || "";
     const eins = [...new Set((files.length ? files.map((f) => f.raw) : [r]).map((x) => x.ein).filter(Boolean))];
     const confidences = files.map((f) => f.confidence).filter((n) => n != null);
-    const confidence = confidences.length ? Math.max(...confidences) : +r.confidence || 0;
+    const confidence = confidences.length ? Math.max(...confidences) : parseConfidence(r.confidence);
     const h = {
       id, ccn: r.ccn, name: nameCase(r.name), fileName: listed, posName: r.pos_name,
       state: r.state, city: r.city, address: r.address, zip: r.zip,
@@ -164,7 +170,7 @@ const PER_FILE = new Set(["hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue
 export function exportRows(hospitals) {
   const rows = [EXPORT_COLUMNS];
   for (const h of hospitals) {
-    const shared = { ...h.raw, cms_name: h.raw.name, ein: h.eins.join(" "), npis: h.npis.join(" "), confidence: h.confidence || "" };
+    const shared = { ...h.raw, cms_name: h.raw.name, ein: h.eins.join(" "), npis: h.npis.join(" "), confidence: h.confidence ?? "" };
     for (const f of h.files.length ? h.files : [null]) {
       shared.name = f?.name || h.name;
       rows.push(EXPORT_COLUMNS.map((k) => (f && PER_FILE.has(k) ? f.raw[k] : shared[k])));

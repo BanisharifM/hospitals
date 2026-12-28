@@ -86,7 +86,7 @@ export function drawerHtml(h, ctx) {
         return `<li class="${selected ? "selected" : ""}">${selected ? "Selected: " : ""}${esc(s.label)}: ${esc(s.domains.join(" "))}</li>`;
       }).join("")}</ul><p class="muted small-print">Selected identifies the website used for this check${txt ? ` (${ext(txt, "open cms-hpt.txt")})` : ""}.</p>` : '<p class="muted flush">No source gave a website for this hospital.</p>'}
       ${records ? `<p class="small-print">${records}</p>` : ""}
-      ${h.confidence ? `<div class="conf-row"><span class="meter"><i style="width:120px"><b style="width:${h.confidence}%;background:${CONFIDENCE_COLORS[level]}"></b></i></span><span><strong>${h.confidence}</strong>/100 best match confidence · ${level}</span></div>` : ""}
+      ${h.confidence != null ? `<div class="conf-row"><span class="meter"><i style="width:120px"><b style="width:${h.confidence}%;background:${CONFIDENCE_COLORS[level]}"></b></i></span><span><strong>${h.confidence}</strong>/100 best match confidence · ${level}</span></div>` : ""}
     </section>
     <p class="muted small-print">Wrong website or flag? <a href="https://github.com/Moqri-Lab/hospitals/issues" target="_blank" rel="noopener">Report it on GitHub</a> with the CCN.</p>
   </div>`;

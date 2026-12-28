@@ -84,6 +84,8 @@ test("a linked file scoring zero sorts ahead of rows without a linked score", ()
     row({ ccn: "3", mrf_url: "https://example.org/unknown" })]));
   const cell = COLUMNS.find((c) => c.key === "confidence");
   assert.match(cell.cell(hs[1]), />0</);
+  assert.ok(drawerHtml(hs[1], ctx).includes("<strong>0</strong>/100 best match confidence"));
+  assert.ok(!drawerHtml(hs[2], ctx).includes("best match confidence"));
   assert.equal(cell.cell(hs[0]), cell.cell(hs[2]));
   assert.equal(sortHospitals(hs, { sortKey: "confidence", sortDir: -1 })[0].ccn, "2");
 });

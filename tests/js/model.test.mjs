@@ -177,3 +177,12 @@ test("CSV names come from each file, with a CMS fallback for addresses", () => {
   assert.deepEqual(values("location_name"), locations);
   assert.ok(values("cms_name").every((name) => name === "GENERAL HOSPITAL"));
 });
+
+test("only finite nonblank scores contribute to the best confidence", () => {
+  const [h] = buildHospitals(dataOf(["abc", "  ", "Infinity", "65"].map((confidence) =>
+    row({ mrf_url: "https://example.org/file", confidence }))));
+  assert.deepEqual(h.files.map((f) => f.confidence), [null, null, null, 65]);
+  assert.equal(h.confidence, 65);
+  const [header, record] = exportRows(buildHospitals(dataOf([row({ confidence: "0" })])));
+  assert.equal(record[header.indexOf("confidence")], 0);
+});
