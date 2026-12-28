@@ -497,8 +497,9 @@ HEADER_SECONDS = 60
 NO_HEADER_FORMATS = ("zip", "xlsx", "xls", "gzip")  # last_updated_on can't be read from their first bytes
 
 
-def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEADER_SECONDS) -> bytes:
-    """The first n bytes of a price file, from one Range request. Reading stops after n bytes
+def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEADER_SECONDS) -> tuple[bytes, bool]:
+    """The first n bytes of a price file and whether they may be truncated.
+    Uses one Range request. Reading stops after n bytes
     even when a server ignores Range and starts sending the whole file, and after max_seconds
     in all (timeout=30 only limits the wait for each piece, so a slow server could hold a worker)."""
     buf = b""
@@ -506,22 +507,29 @@ def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEAD
     with sess.get(url, allow_redirects=True, timeout=30, stream=True,
                   headers={"Range": f"bytes=0-{n - 1}"}) as g:
         if g.status_code >= 400:
-            return b""
+            return b"", False
+        partial_range = False
+        if g.status_code == 206:
+            span = re.fullmatch(r"bytes 0-(\d+)/(\d+)", g.headers.get("Content-Range", ""), re.I)
+            partial_range = not span or int(span[1]) + 1 != int(span[2])
         for chunk in g.iter_content(chunk_size=4096):
             buf += chunk
             if len(buf) >= n or time.monotonic() > deadline:
-                break
-    return buf[:n]
+                complete = (len(buf) <= n and not partial_range
+                            and not g.headers.get("Content-Encoding")
+                            and g.headers.get("Content-Length") == str(len(buf)))
+                return buf[:n], not complete
+    return buf, partial_range
 
 
-def last_updated_on(head: bytes) -> str:
+def last_updated_on(head: bytes, *, truncated: bool = False) -> str:
     """The last_updated_on date a price file gives for itself (CMS template v2 and v3), as written:
     from the second row of a CSV file (blank rows skipped), or the last_updated_on field of a JSON
     file. Empty when it is not in these bytes: ZIP, Excel and gzip files, other layouts, or JSON
     with the field further down."""
     if not head or head[:2] in (b"PK", b"\x1f\x8b"):  # ZIP or Excel (xlsx), gzip
         return ""
-    text = http.decode_text(head, truncated=True).lstrip(" \t\r\n")
+    text = http.decode_text(head, truncated=truncated).lstrip(" \t\r\n")
     if text[:1] in ("{", "["):
         m = re.search(r'"last_updated_on"\s*:\s*"([^"]{1,40})"', text)
         return m.group(1).strip() if m else ""
@@ -581,7 +589,8 @@ def head_mrf(sess, url: str) -> dict:
     fmt = mrf_format(url, rec["mrf_content_type"], rec["mrf_filename"], rec["mrf_final_url"])
     if rec["mrf_http_status"] is not None and rec["mrf_http_status"] < 400 and fmt not in NO_HEADER_FORMATS:
         try:
-            rec["mrf_last_updated_on"] = last_updated_on(read_header(sess, url))
+            head, truncated = read_header(sess, url)
+            rec["mrf_last_updated_on"] = last_updated_on(head, truncated=truncated)
         except Exception:  # noqa: BLE001
             pass  # the date is optional: keep the HEAD result
     return rec
