@@ -111,8 +111,9 @@ def catalog() -> pd.DataFrame:
     parsed = [ein_mod.from_parts(u, fn, fu) for u, fn, fu in zip(reg["mrf_url"], fns, fins)]
     # some hospitals put the EIN at the start of the location name ("26-1214372 NEA Baptist")
     lead = reg["location_name"].str.extract(r"^\s*(\d{2})-?(\d{7})(?!\d)", expand=True).fillna("")
-    parsed = [p if p[0] or not a else (f"{a}-{b}", p[1]) for p, a, b in zip(parsed, lead[0], lead[1])]
-    reg["ein"] = [p[0] for p in parsed]
+    location_eins = [f"{a}-{b}" if ein_mod.ein_prefix_ok(a) else "" for a, b in zip(lead[0], lead[1])]
+    reg["ein_source"] = ["price-file name" if e else "location name" if loc else "" for (e, _), loc in zip(parsed, location_eins)]
+    reg["ein"] = [e or loc for (e, _), loc in zip(parsed, location_eins)]
     reg["npi"] = [p[1] for p in parsed]
     conf = reg.apply(confidence, axis=1, result_type="expand") if len(reg) else None
     if conf is not None:
@@ -124,7 +125,7 @@ def catalog() -> pd.DataFrame:
     if "checked_at" not in reg.columns:
         reg["checked_at"] = ""
     reg.loc[reg["match_status"] == "", "checked_at"] = ""
-    return reg[CATALOG_COLUMNS]
+    return reg[CATALOG_COLUMNS + ["ein_source"]]
 
 
 WEB_SOURCE_COLS = ("web_system_rule", "web_wikidata", "web_tpafs", "web_sutton", "web_osm", "web_inferred", "web_llm", "web_claude", "web_manual")
@@ -371,13 +372,13 @@ def ein_crosswalk(cat: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for (ccn, ein), g in f.groupby(["ccn", "ein"], sort=True):
         h = g.iloc[0]
+        urls = g.loc[g["mrf_url"] != "", "mrf_url"].unique()
         npis = sorted({n for n in g["npi"] if n})
         rows.append({"ccn": ccn, "ein": ein, "name": h["name"], "city": h["city"], "state": h["state"],
-                     "npi": " ".join(npis), "n_price_files": len(g),
+                     "npi": " ".join(npis), "n_price_files": len(urls),
                      "ccns_with_this_ein": int(per_ein.get(ein, 1)),
-                     "example_price_file": g["mrf_url"].iloc[0]})
-    for r in rows:
-        r["source"] = "price-file name"
+                     "example_price_file": urls[0] if len(urls) else "",
+                     "source": "price-file name" if (g["ein_source"] == "price-file name").any() else "location name"})
     # Fill hospitals with no EIN from their price files using IRS 990 Schedule H (nonprofits).
     fac = _read(ROOT / "data" / "registry" / "irs990_hospital_facilities.csv")
     if not fac.empty:
@@ -422,7 +423,7 @@ def care_compare_profiles() -> dict[str, str]:
 def exempt_eins() -> dict[str, str]:
     """EIN -> 'full', 'government' or 'postcard' for tax-exempt organizations (IRS EO Business Master File, via
     scripts/exempt_eins.py), the ones with a ProPublica Nonprofit Explorer page. 'full' means the
-    EIN files Form 990 with financials: it filed Schedule H, or the master file shows revenue.
+    EIN files Form 990 with financials: it filed Schedule H, or the master file shows revenue without a government exemption.
     'postcard' means only a 990-N postcard, a group return or no filing, so its page has no finances."""
     df = _read(ROOT / "data" / "registry" / "exempt_eins.csv")
     if df.empty:
@@ -431,7 +432,7 @@ def exempt_eins() -> dict[str, str]:
     rev = pd.to_numeric(df.get("revenue_amt", pd.Series("", index=df.index)), errors="coerce").fillna(0)
     code = df.get("filing_req_cd", pd.Series("", index=df.index))
     # Filing requirement 14: a government instrumentality, which files no Form 990.
-    return {e: "full" if (e in sched_h or r > 0) else "government" if c == "14" else "postcard"
+    return {e: "full" if e in sched_h else "government" if c == "14" else "full" if r > 0 else "postcard"
             for e, r, c in zip(df["ein"], rev, code)}
 
 
@@ -444,6 +445,7 @@ def fac_audits() -> dict[str, list[str]]:
 def build() -> Path:
     cat = catalog()
     xw = ein_crosswalk(cat)
+    cat = cat.drop(columns="ein_source")
     xw.to_csv(ROOT / "data" / "ccn_ein.csv", index=False)
     if len(xw):  # hospitals whose EIN comes from IRS 990 only: show it in the table too
         irs = xw[xw["source"].str.startswith("IRS")].drop_duplicates("ccn").set_index("ccn")["ein"]
@@ -456,7 +458,7 @@ def build() -> Path:
         # hospital's own price-file EINs already files a full Form 990, and never when it is
         # another hospital's own price-file EIN (a sibling in the same system).
         st = exempt_eins()
-        pf = xw[xw["source"] == "price-file name"]
+        pf = xw[~xw["source"].str.startswith("IRS")]
         own = pf.groupby("ccn")["ein"].agg(set)
         owner_of = pf.groupby("ein")["ccn"].agg(set)
         def fin(ccn):
