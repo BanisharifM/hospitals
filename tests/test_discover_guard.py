@@ -350,6 +350,13 @@ def test_non_csv_alias_to_csv_is_refused(tmp_path):
         guard.count_rows(path)
 
 
+def test_previous_csv_rejects_compressed_target_at_construction(tmp_path):
+    path = tmp_path / "prices.csv"
+    path.symlink_to("prices.csv.gz")
+    with pytest.raises(SystemExit, match=r"pass an uncompressed \.csv path"):
+        guard.PreviousCSV(path)
+
+
 def test_override_does_not_require_a_readable_baseline(tmp_path, monkeypatch):
     path = tmp_path / "large.csv"
     path.write_bytes(b"\xff")

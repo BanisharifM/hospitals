@@ -41,6 +41,7 @@ class PreviousCSV:
     """One disk read shared by the strict record counter and the pandas table parser."""
 
     def __init__(self, path: Path, *, required: bool = False):
+        csv_target(path)
         self.path = path
         self.required = required
 
@@ -70,7 +71,7 @@ class PreviousCSV:
 
     def count_rows(self) -> int:
         with TextIOWrapper(BytesIO(self._data), encoding="utf-8", newline="") as stream:
-            return _count_records(csv_target(self.path), stream)
+            return _count_records(self.path, stream)
 
 
 def _count_records(path: Path, lines: Iterable[str]) -> int:

@@ -685,7 +685,7 @@ def carry_head(m: pd.DataFrame, old: pd.DataFrame | None = None) -> pd.DataFrame
 def run_head(path: Path | None = None) -> Path:
     """Step 2 on its own: HEAD the price-file links in an existing hospital_mrfs.csv."""
     p = path or DISC_DIR / "hospital_mrfs.csv"
-    previous = guard.PreviousCSV(guard.csv_target(p), required=True)
+    previous = guard.PreviousCSV(p, required=True)
     m = add_head(previous.frame)
     if not guard.shrink_allowed():
         guard.check_not_smaller(p, len(m), old_rows=previous.count_rows())
@@ -763,12 +763,11 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
         "entries": DISC_DIR / "hpt_txt_entries.csv",
         "hospital_mrfs": DISC_DIR / "hospital_mrfs.csv",
     }
-    for path in paths.values():
-        guard.csv_target(path)
+    guard.csv_target(paths["entries"])
+    domains_csv = guard.PreviousCSV(paths["domains"])
     prices = guard.PreviousCSV(paths["hospital_mrfs"])
     guarded = not guard.shrink_allowed()
     if guarded:
-        domains_csv = guard.PreviousCSV(paths["domains"])
         domain_rows = domains_csv.count_rows()
         price_rows = prices.count_rows()
         old_domains = domains_csv.frame
