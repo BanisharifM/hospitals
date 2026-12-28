@@ -8,11 +8,10 @@ Two ways to propose a website for a hospital with no known domain:
   2. Name guess: domains built from the hospital's name, e.g. "Wiregrass Medical
      Center" -> wiregrassmedicalcenter.org / .com, wiregrassmc.org, ...
 
-Require address evidence for guessed websites; a listing that names the hospital exactly on a
-system website serving other hospitals in its state can also establish an inferred lead.
-Guesses must also have a
-cms-hpt.txt naming the hospital, or a home page naming it. Every kept website is
-still checked by the normal crawl, which reads its cms-hpt.txt.
+Require home page address evidence for both methods. For a cross match only, an exact
+listing name on a website serving other hospitals in the same state can substitute for the address.
+A guessed website must also name the hospital in cms-hpt.txt or show its name, street address and ZIP
+on the home page. The normal crawl still checks each kept website's cms-hpt.txt.
 
 Only home pages and cms-hpt.txt files are fetched; price files are never touched.
 
@@ -285,8 +284,7 @@ def main():
     ev = REG_DIR / "inferred_websites.csv"
     names = reg.set_index("ccn")
     rows_ev = {}
-    # Retain earlier evidence for hospitals outside this run and revisit inferred websites whose
-    # last crawl did not establish a usable listing.
+    # Keep earlier evidence for hospitals without a new find in this run, and overwrite rows for newly found ones.
     if ev.exists():
         with ev.open(newline="") as f:
             rows_ev = {r["ccn"]: r for r in csv.DictReader(f)}
