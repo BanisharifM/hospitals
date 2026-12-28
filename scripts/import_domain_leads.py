@@ -222,7 +222,7 @@ def _km(a, b) -> float:
 
 
 def _zip5(value) -> str:
-    m = re.fullmatch(r"([0-9]{5})(?:-?[0-9]{4})?", str(value).strip())
+    m = re.fullmatch(r"([0-9]{5})(?:[ -]?[0-9]{4})?", str(value).strip())
     return m[1] if m and m[1] != "00000" else ""
 
 
@@ -282,8 +282,9 @@ def osm(_path: str = "") -> dict[str, str]:
                 for c, n, point in by_band.get(adjacent, ()):
                     if _km(point, (lat, lon)) <= 25:
                         pool[c] = n
-        for c, n in by_zip.get(_zip5(t.get("addr:postcode")), ()):
-            pool[c] = n
+        for postcode in (t.get("addr:postcode") or "").split(";"):
+            for c, n in by_zip.get(_zip5(postcode), ()):
+                pool[c] = n
         if not pool:
             continue
         scored = sorted(((max(name_score(x, n) for x in names), c) for c, n in pool.items()), reverse=True)

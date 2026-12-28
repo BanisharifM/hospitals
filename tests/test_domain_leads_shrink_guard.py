@@ -80,6 +80,8 @@ def test_osm_keeps_the_file_when_the_new_match_is_much_smaller(monkeypatch, tmp_
     ("12345", "12345", (65.01, 0.5), (65.01, None), True),
     ("", "", None, (None, None), False), ("abc", "abc", None, (None, None), False),
     ("00000", "00000", None, (None, None), False),
+    ("12345", "12345;12346", None, (None, None), True),
+    ("12345", "12345 6789", None, (None, None), True),
     ("12345", "12345oops", None, (None, None), False), ("01234", "01234-5678", None, (None, None), True),
 ])
 def test_osm_matches_by_exact_distance_or_valid_zip(monkeypatch, tmp_path, cms_zip, postcode, centroid, coordinates, expected):
