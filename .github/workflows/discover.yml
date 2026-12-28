@@ -10,6 +10,10 @@ on:
         description: "Only re-check price-file links (skip reading cms-hpt.txt files)"
         type: boolean
         default: false
+      allow_shrink:
+        description: "Publish even if the crawl is much smaller or less healthy than the committed data (sets HPTHUB_ALLOW_SHRINK=1)"
+        type: boolean
+        default: false
       limit:
         description: "Number of largest hospitals to crawl (7000 covers every hospital)"
         default: "7000"
@@ -71,6 +75,7 @@ jobs:
         if: ${{ !inputs.prices_only }}
         run: python -m hpthub discover --stage txt --limit "$LIMIT" --workers "$WORKERS"
         env:
+          HPTHUB_ALLOW_SHRINK: ${{ inputs.allow_shrink && '1' || '' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LIMIT: ${{ inputs.limit || '7000' }}
           WORKERS: ${{ inputs.workers || '32' }}
@@ -89,6 +94,7 @@ jobs:
       - name: Step 2 of 2, check every price-file link (HTTP HEAD; first-byte GET where HEAD is refused)
         run: python -m hpthub discover --stage prices --workers "$WORKERS"
         env:
+          HPTHUB_ALLOW_SHRINK: ${{ inputs.allow_shrink && '1' || '' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKERS: ${{ inputs.workers || '32' }}
       - run: python -m hpthub site
