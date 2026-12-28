@@ -10,6 +10,7 @@ import io
 import re
 import time
 from collections import Counter
+import concurrent.futures
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
 from functools import lru_cache
@@ -41,7 +42,7 @@ _ABBREV = [
     (r"\buofl\b", "uofl"), (r"\bu of\b", "university of"), (r"\buniv\.?\b", "university"),
     (r"\bmed ctr\b", "medical center"), (r"\bctr\b", "center"), (r"\bhosp\b", "hospital"),
     (r"\bst\.?\s", "saint "), (r"\bmt\.?\s", "mount "), (r"\bchildren'?s\b", "childrens"),
-    (r",?\s*(the|inc\.?|llc)$", ""), (r"^the\s", ""),
+    (r",?\s*\b(the|inc|llc)\.?$", ""), (r"^the\s", ""),
 ]
 
 
@@ -350,38 +351,47 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     for _, u in universe.iterrows():
         for d in str(u["domains"]).split():
             rivals.setdefault(d, []).append((u["ccn"], u["name"], u.get("city", "")))
-    best_owner: dict[tuple[str, str], float] = {}
+    registered = {d: set(rows) for d, rows in rivals.items()}
 
-    def owner_score(d: str, loc: str, ccn: str) -> tuple[float, int]:
-        key = (d, loc, ccn)
-        if key not in best_owner:
-            best_owner[key] = max(((hospital_score(n, ci, loc), loc_cover(n, ci, loc, common.get(d, frozenset())))
-                                   for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
-        return best_owner[key]
-
-    raw_owner: dict[tuple[str, str, str], float] = {}
-
-    def rival_raw(d: str, loc: str, ccn: str, rs: float) -> float:
-        """Best name_score (no city bonus) among rivals whose hospital_score equals ``rs``."""
-        key = (d, loc, ccn)
-        if key not in raw_owner:
-            raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
-                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
-        return raw_owner[key]
+    @lru_cache(maxsize=None)
+    def outscored(d: str, loc: str) -> set[str]:
+        groups: dict[float, list[tuple[int, str, str]]] = {}
+        for c, n, ci in rivals.get(d, []):
+            score = hospital_score(n, ci, loc)
+            if score >= threshold:
+                groups.setdefault(score, []).append((loc_cover(n, ci, loc, common[d]), n, c))
+        lost = set()
+        higher_cover = -1
+        for score in sorted(groups, reverse=True):
+            group = groups[score]
+            tied = []
+            for cover, n, c in group:
+                if cover <= higher_cover:
+                    lost.add(c)
+                elif len(group) > 1:
+                    tied.append((cover, name_score(n, loc), c))
+            # Higher coverage first, then higher raw score: only an earlier rival
+            # can beat this candidate on raw name without giving up coverage.
+            best_raw = -1
+            for _, raw, c in sorted(tied, reverse=True):
+                if raw < best_raw:
+                    lost.add(c)
+                best_raw = max(best_raw, raw)
+            higher_cover = max(higher_cover, max(cover for cover, _, _ in group))
+        return lost
 
     def owns(sc: float, d: str, loc: str, h) -> bool:
-        """This hospital keeps the entry unless a rival on the domain scores higher
-        and names at least as many of the entry's distinctive words (so
-        "Saint Thomas Rutherford" stays with the Rutherford hospital).
-
-        On a tie, the name without the city bonus decides: two hospitals in the same
-        city both get the bonus and can both reach 1.0, so "Houston Methodist West
-        Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
-        rs, rc = owner_score(d, loc, h["ccn"])
-        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
-        if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
-            return False
-        return sc >= rs or cover > rc
+        ccn, name, city = h["ccn"], h["name"], h.get("city", "")
+        if (ccn, name, city) in registered.get(d, ()):
+            return ccn not in outscored(d, loc)
+        # A custom registry can supply a candidate absent from the competing universe.
+        cover = loc_cover(name, city, loc, common[d])
+        for c, n, ci in rivals.get(d, []):
+            if c != ccn and loc_cover(n, ci, loc, common[d]) >= cover:
+                rs = hospital_score(n, ci, loc)
+                if rs > sc or (rs == sc and name_score(n, loc) > name_score(name, loc)):
+                    return False
+        return True
 
     # Entries that a registry hospital owns on one of its domains. The same file is
     # sometimes served on another domain where a different hospital is the only one
@@ -734,7 +744,7 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
                 res[futs[fut]] = None
             progress.report("step 1 of 2, archived copies (Internet Archive, Common Crawl) tried "
                             "for unreadable websites", i, len(todo), force=i == len(todo))
-    except TimeoutError:
+    except concurrent.futures.TimeoutError:
         print(f"  archive pass stopped after {ARCHIVE_MINUTES} min: {len(res)} of {len(todo)} tried", flush=True)
     ex.shutdown(wait=False, cancel_futures=True)
     for d, alt in res.items():

@@ -121,3 +121,33 @@ def test_the_archive_pass_also_survives_a_parser_error(monkeypatch):
     assert dom.loc[0, "parse_issues"] == "fatal: parser error (ValueError)"
     assert dom.loc[0, "access_issue"] == "refused automated access (HTTP 403)"  # why the live file was not read
     assert not bool(dom.loc[0, "found"]) and dom.loc[0, "n_entries"] == 0 and len(ent) == 0
+
+
+def test_archive_deadline_keeps_completed_results(monkeypatch):
+    import concurrent.futures as futures
+
+    class ArchiveTimeout(Exception):
+        pass
+
+    # Before Python 3.11 the futures deadline exception was not the builtin.
+    if futures.TimeoutError is TimeoutError:
+        monkeypatch.setattr(futures._base, "TimeoutError", ArchiveTimeout)
+        monkeypatch.setattr(futures, "TimeoutError", ArchiveTimeout)
+    done, pending = futures.Future(), futures.Future()
+    done.set_result(("archive", "https://archive.org/good", GOOD))
+    jobs = iter([done, pending])
+
+    class Executor:
+        def submit(self, *args):
+            return next(jobs)
+
+        def shutdown(self, *, wait, cancel_futures):
+            pending.cancel()
+
+    monkeypatch.setattr(discover, "ThreadPoolExecutor", lambda **kw: Executor())
+    monkeypatch.setattr(discover, "ARCHIVE_MINUTES", 0)
+    reg = pd.DataFrame({"domains": ["good.org", "pending.org"]})
+    dom = pd.DataFrame({"domain": reg.domains, "found": False, "access_issue": "timeout"})
+    dom, ent = discover.archive_pass(reg, dom, pd.DataFrame())
+    assert list(dom.found) == [True, False]
+    assert list(ent.domain) == ["good.org"] and pending.cancelled()

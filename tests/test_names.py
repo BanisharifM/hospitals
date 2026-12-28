@@ -61,3 +61,11 @@ def test_load_cms_uses_title_case_for_names_from_both_sources(tmp_path):
 
 def test_a_curly_apostrophe_is_handled_like_a_straight_one():
     assert title_case("CHILDREN’S HOSPITAL") == "Children’s Hospital"
+
+
+def test_corporate_suffix_must_be_a_whole_token():
+    from hpthub.discover import _norm_name, name_score
+    assert _norm_name("Hospital of Blythe") == "hospital of blythe"
+    assert name_score("Hospital of Blythe", "Hospital of Bly") < 1
+    for suffix in (",The", " Inc.", ", LLC."):
+        assert _norm_name("Pine Hospital" + suffix) == "pine hospital"
