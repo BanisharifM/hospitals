@@ -104,8 +104,8 @@ def test_blank_line_after_every_field_is_one_entry():
 def test_every_field_on_one_line_is_one_entry():
     # seen in the wild: Yukon-Kuskokwim Health Corporation
     text = ("location-name: Yukon_kuskokwim Health Corporation source-page-url: https://www.ykhc.org "
-            "mrf-url: https://apps.para-hcfs.com/PTT/FinalLinks/Yukon_V2.aspx contact-name: Lisa Wimmer "
-            "contact-email: Lisa_Wimmer@ykhc.org")
+            "mrf-url: https://apps.para-hcfs.com/PTT/FinalLinks/Yukon_V2.aspx contact-name: Example Contact "
+            "contact-email: contact@example.org")
     got, f = parsed(text)
     assert [g[0] for g in got] == ["Yukon_kuskokwim Health Corporation"]
     assert got[0][2] == "https://apps.para-hcfs.com/PTT/FinalLinks/Yukon_V2.aspx"
