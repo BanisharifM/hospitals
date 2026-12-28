@@ -34,6 +34,10 @@ test("number and size labels", () => {
 test("dateLabel formats ISO dates and leaves other text alone", () => {
   assert.equal(dateLabel("2026-05-28"), "May 28, 2026");
   assert.equal(dateLabel("2026-12-05T03:36:17+00:00"), "Dec 5, 2026");
+  for (const invalid of ["2026-02-30", "2026-13-01", "2026-00-01", "2026-01-00T12:00Z"]) {
+    assert.equal(dateLabel(invalid), invalid);
+  }
+  assert.equal(dateLabel("2024-02-29"), "Feb 29, 2024");
   assert.equal(dateLabel("last Tuesday"), "last Tuesday");
   assert.equal(dateLabel(""), "");
   assert.equal(dateLabel(null), "");

@@ -39,7 +39,9 @@ export function sizeLabel(mb) {
 export function dateLabel(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ""));
   if (!m) return String(iso ?? "");
-  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-US", {
+  const date = new Date(`${m[0]}T00:00:00Z`);
+  if (date.getUTCFullYear() !== +m[1] || date.getUTCMonth() !== +m[2] - 1 || date.getUTCDate() !== +m[3]) return String(iso);
+  return date.toLocaleDateString("en-US", {
     month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
   });
 }
