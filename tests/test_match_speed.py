@@ -58,3 +58,24 @@ def test_the_scorers_agree_with_their_plain_versions_on_odd_names():
         assert discover.hospital_score(name, city, loc) == discover.hospital_score.__wrapped__(name, city, loc)
         common = frozenset(rng.sample(["brand", "health", "saint"], rng.randint(0, 2)))
         assert discover.loc_cover(name, city, loc, common) == discover.loc_cover.__wrapped__(name, city, loc, common)
+
+
+def test_schedule_h_scores_only_the_union_of_zip_and_city(monkeypatch):
+    from hpthub import ein
+    calls = []
+
+    class Tokens(set):
+        def __and__(self, other):
+            calls.append(other)
+            return super().__and__(other)
+
+    tokenize = ein._tok
+    monkeypatch.setattr(ein, "_tok", lambda s: Tokens(tokenize(s)))
+    reg = pd.DataFrame([dict(ccn=c, name=n, city=t, zip=z, state="IL", address="10 Oak", ownership="Church")
+                        for c, n, t, z in [("1", "Alpha", "York", "11111"), ("2", "Beta", "Other", "22222"),
+                                           ("3", "Gamma", "Elsewhere", "33333"), ("4", "Alpha", "Twin", "44444")]])
+    fac = pd.DataFrame([dict(facility_name="Alpha", facility_name2="", address="10 Oak", state="IL", city=t,
+                             zip=z, ein="E", filer_name="F", tax_period_end="2024")
+                        for t, z in [("YORK", "11111"), ("York", "22222"), ("Other", "11111"), ("Twin", "11111")]])
+    assert [r["method"] for r in ein.match_990(reg, fac)] == ["zip+address", "name+city", "zip+address"]
+    assert len(calls) == 7

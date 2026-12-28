@@ -92,18 +92,25 @@ def match_990(reg, fac) -> list[dict]:
     or the distinctive name words overlap (Jaccard >= 0.5); or, across the state, when the
     distinctive name words are identical and the city agrees. Ambiguous facilities are skipped.
     """
-    by_state: dict[str, list] = {}
+    by_zip: dict[tuple, set[int]] = {}
+    by_city: dict[tuple, set[int]] = {}
+    hospitals = []
     # Schedule H is filed by nonprofit (and some government) hospitals only; skip for-profit,
     # physician-owned and federal ones, which can share a building with a nonprofit hospital.
     reg = reg[~reg["ownership"].str.contains("Proprietary|Physician|Federal|Defense|Veterans", regex=True)]
-    for h in reg.itertuples(index=False):
-        by_state.setdefault(h.state, []).append((h, _tok(h.name), str(h.zip)[:5], _street_no(h.address)))
+    for i, h in enumerate(reg.itertuples(index=False)):
+        z = str(h.zip)[:5]
+        by_zip.setdefault((h.state, z), set()).add(i)
+        by_city.setdefault((h.state, str(h.city).upper()), set()).add(i)
+        hospitals.append((h, _tok(h.name), z, _street_no(h.address)))
     out = []
     for f in fac.itertuples(index=False):
         ft = _tok(html.unescape(f"{f.facility_name} {f.facility_name2}"))
         fz, fn = str(f.zip)[:5], _street_no(f.address)
         hits = []
-        for h, ht, hz, hn in by_state.get(f.state, []):
+        candidates = by_zip.get((f.state, fz), set()) | by_city.get((f.state, str(f.city).upper()), set())
+        for i in sorted(candidates):
+            h, ht, hz, hn = hospitals[i]
             jac = len(ft & ht) / len(ft | ht) if ft and ht else 0.0
             # Same street number: the names must also agree (one set of words inside the other),
             # since system returns often give every facility the headquarters address.
