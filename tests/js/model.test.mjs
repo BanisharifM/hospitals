@@ -10,10 +10,10 @@ test("fixture rows reject unknown columns by name", () => {
   assert.throws(() => row({ mrf_typo: "value" }), /mrf_typo/);
 });
 
-test("fixture rows serialize both published dates", () => {
+test("a price file retains both published dates", () => {
   const dates = { mrf_last_updated_on: "March 1, 2026", mrf_last_updated_on_iso: "2026-03-01" };
-  const { columns, rows } = dataOf([row(dates)]);
-  for (const [key, value] of Object.entries(dates)) assert.equal(rows[0][columns.indexOf(key)], value);
+  const [h] = build([row({ mrf_url: "https://a.org/prices.csv", ...dates })]);
+  for (const [key, value] of Object.entries(dates)) assert.equal(h.files[0].raw[key], value);
 });
 
 test("rows of one CCN become one hospital whose files are the rows with a link", () => {
