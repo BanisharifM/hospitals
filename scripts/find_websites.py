@@ -263,13 +263,29 @@ def main():
         for d in ds.split():
             dom_states[d].add(st)
     sess = http.session(retries=1)
+    p = REG_DIR / "domain_leads.csv"
+    with p.open(newline="") as f:
+        rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
+
+    def retry_check(h, prior):
+        c = h["ccn"]
+        gone = set()
+        if c in retry:
+            for domain in prior.split():
+                # Only permanent removal on both hosts retires prior evidence.
+                if all((reply := _get(sess, f"https://{host}/", 1_500_000)) and reply.status == 410
+                       for host in ("www." + domain, domain)):
+                    gone.add(domain)
+        return check(sess, h, cross.get(c, []), dom_states), gone
+
     ex = ThreadPoolExecutor(max_workers=a.workers)
-    futs = {ex.submit(check, sess, h, cross.get(h["ccn"], []), dom_states): h["ccn"] for _, h in targets.iterrows()}
-    found, t0 = {}, time.time()
+    futs = {ex.submit(retry_check, h, rows.get((h["ccn"], "inferred"), {}).get("domains", "")): h["ccn"]
+            for _, h in targets.iterrows()}
+    found, retired, t0 = {}, {}, time.time()
     try:
         for i, fut in enumerate(as_completed(futs, timeout=a.minutes * 60), 1):
             try:
-                r = fut.result()
+                r, retired[futs[fut]] = fut.result()
             except Exception as e:  # one bad website must not stop the run
                 print(f"  {futs[fut]}: {e}")
                 r = None
@@ -285,9 +301,18 @@ def main():
     ev = REG_DIR / "inferred_websites.csv"
     names = reg.set_index("ccn")
     rows_ev = {}
-    if ev.exists():  # keep earlier finds (those hospitals now have a website, so are not re-checked)
+    if ev.exists():  # Keep prior evidence unless replaced or its domain is confirmed gone.
         with ev.open(newline="") as f:
             rows_ev = {r["ccn"]: r for r in csv.DictReader(f)}
+    for c, domains in retired.items():
+        if not domains or c in found:
+            continue
+        if rows_ev.get(c, {}).get("domain") in domains:
+            del rows_ev[c]
+        row = rows[c, "inferred"]
+        row["domains"] = " ".join(d for d in row["domains"].split() if d not in domains)
+        if not row["domains"]:
+            del rows[c, "inferred"]
     for c, r in found.items():
         rows_ev[c] = {"ccn": c, "name": names.at[c, "name"], "city": names.at[c, "city"],
                       "state": names.at[c, "state"], **r}
@@ -296,9 +321,6 @@ def main():
         w.writeheader()
         for c in sorted(rows_ev):
             w.writerow(rows_ev[c])
-    p = REG_DIR / "domain_leads.csv"
-    with p.open(newline="") as f:
-        rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
     for c, r in found.items():
         rows[(c, "inferred")] = {"ccn": c, "domains": r["domain"], "source": "inferred"}
     with p.open("w", newline="") as f:
