@@ -301,7 +301,8 @@ def main():
     rows = {}
     if p.exists():
         with p.open(newline="") as f:
-            rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
+            rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)
+                    if src not in ("osm", "wikidata") or r["source"] != src}
     for ccn, doms in leads.items():
         rows[(ccn, src)] = {"ccn": ccn, "domains": doms, "source": src}
     with p.open("w", newline="") as f:
