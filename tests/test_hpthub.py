@@ -514,10 +514,11 @@ def test_system_rules_do_not_cross_states():
         assert dom not in rule_domains(name, state).split(), (name, state)
 
 
-def test_no_rule_is_permanently_shadowed():
+def test_no_rule_is_permanently_shadowed(monkeypatch, tmp_path):
     """A rule written for one hospital must not sit after a broader rule that
     always matches that hospital first, or it can never apply (#43): the
     broad rule wins every time and the specific one is dead weight."""
+    monkeypatch.chdir(tmp_path)
     rules = registry.load_system_rules()
     overrides = registry.load_overrides()
     hospitals = pd.read_csv(registry.REG_DIR / "hospitals.csv", dtype=str, keep_default_na=False)
@@ -540,11 +541,6 @@ def test_no_rule_is_permanently_shadowed():
     never_applies = [i for i in shadowed if not wins[i]]
     unexpected = [i for i in never_applies if rules[i][0].pattern not in allowed_dead]
     assert not unexpected, [(rules[i][0].pattern, rules[i][2]) for i in unexpected]
-
-
-def test_the_shadowed_rule_check_does_not_depend_on_the_working_folder(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    test_no_rule_is_permanently_shadowed()
 
 
 def test_mb_preserves_small_file_sizes():
