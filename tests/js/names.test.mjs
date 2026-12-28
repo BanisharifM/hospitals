@@ -6,6 +6,8 @@ const nameCase = makeNameCase([]);
 
 test("nameCase fixes capitalization", () => {
   const cases = [
+    ["SAN JOSÉ", "San José"],
+    ["SAN JOSE\u0301", "San Jose\u0301"],
     ["ST LUKES HOSPITAL OF THE VALLEY", "St Lukes Hospital of the Valley"],
     ["mercy medical ctr", "Mercy Medical CTR"],
     ["  spaced   out  name ", "Spaced Out Name"],
@@ -25,6 +27,7 @@ test("the Mc rule keeps the capital, leaves acronyms and short words alone", () 
 });
 
 test("spellings are learned from mixed-case names in the data", () => {
+  assert.equal(makeNameCase(["SantéVie"])("SANTÉVIE"), "SantéVie");
   const learned = makeNameCase(["AdventHealth Orlando", "AdventHealth Tampa", "ADVENTHEALTH SOMEWHERE"]);
   assert.equal(learned("ADVENTHEALTH WINTER PARK"), "AdventHealth Winter Park");
   assert.equal(nameCase("ADVENTHEALTH WINTER PARK"), "Adventhealth Winter Park");

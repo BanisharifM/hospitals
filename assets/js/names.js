@@ -6,16 +6,17 @@ const LOWER_WORDS = new Set(["of", "and", "the", "at", "for", "in", "on", "by", 
 const ACRONYMS = new Set(["llc", "lp", "llp", "pc", "er", "icu", "nicu", "va", "dc", "us", "usa", "ii", "iii", "iv", "ltac", "ltach", "irf", "snf", "md", "phs", "ihs", "hca", "chi", "ssm", "osf", "uab", "ucsf", "ucla", "uc", "ut", "unc", "upmc", "nyu", "musc", "hshs", "amc", "ach", "rmc", "mc", "cmc", "hmc", "nw", "ne", "sw", "se", "sbh", "afb", "ucf", "usf", "uf", "osu", "ou", "ku", "uva", "vcu", "ecu", "uams", "utmb", "uci", "ucsd", "ucd", "uw", "uvm", "ohsu", "luhs", "mgh", "nyc", "er&", "ama"]);
 const SHORT_BRAND_LIMIT = 5;
 const BRAND_SHARE = 0.2;
+const NAME_TOKEN = /[\p{L}\p{M}0-9'.]+/gu;
 
 // Brand and acronym spellings (AdventHealth, UCSF, McAllen) are learned from the mixed-case location
 // names hospitals write in their own cms-hpt.txt files. Returns nameCase() bound to what it learned.
 export function makeNameCase(locationNames = []) {
   const counts = Object.create(null);
   for (const t of locationNames.map(String)) {
-    if (!/[a-z]/.test(t) || !/[A-Z]/.test(t) || t === t.toUpperCase()) continue;
-    for (const w of t.split(/[^A-Za-z0-9'.]+/)) {
+    if (!/\p{Ll}/u.test(t) || !/\p{Lu}/u.test(t)) continue;
+    for (const w of t.match(NAME_TOKEN) || []) {
       const k = w.toLowerCase();
-      if (!k || !/[a-z]/.test(k)) continue;
+      if (!/\p{L}/u.test(k)) continue;
       (counts[k] ??= Object.create(null))[w] = (counts[k][w] || 0) + 1;
     }
   }
@@ -23,7 +24,7 @@ export function makeNameCase(locationNames = []) {
   for (const [k, spellings] of Object.entries(counts)) {
     const ranked = Object.entries(spellings).sort((a, b) => b[1] - a[1]);
     const total = ranked.reduce((t, e) => t + e[1], 0);
-    const camel = ranked.find(([w, c]) => /[a-z][A-Z]/.test(w) && c >= BRAND_SHARE * total);
+    const camel = ranked.find(([w, c]) => /\p{Ll}\p{M}*\p{Lu}/u.test(w) && c >= BRAND_SHARE * total);
     const best = camel ? camel[0] : ranked[0][0];
     if (best !== best.toLowerCase() && (best !== best.toUpperCase() || best.length <= SHORT_BRAND_LIMIT)) brand[k] = best;
   }
@@ -32,7 +33,7 @@ export function makeNameCase(locationNames = []) {
     s = String(s ?? "").replace(/\s+/g, " ").trim().replace(/^\d[\d-]{4,}\s*[-_:,]?\s*(?=\D)/, "");
     if (!s) return s;
     let i = 0;
-    return s.replace(/[A-Za-z0-9'.]+/g, (w) => {
+    return s.replace(NAME_TOKEN, (w) => {
       const k = w.toLowerCase();
       const first = i++ === 0;
       if (LOWER_WORDS.has(k) && !first) return k;
