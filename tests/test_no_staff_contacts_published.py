@@ -2,6 +2,7 @@
 
 import csv
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -76,17 +77,35 @@ def test_the_catalog_has_no_contact_columns_and_a_hospital_has_a_contact_if_any_
 
 
 def tracked(*patterns):
-    out = subprocess.run(["git", "ls-files", *patterns], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
-    return [ROOT / p for p in out]
+    out = subprocess.run(["git", "ls-files", "-z", *patterns], cwd=ROOT, capture_output=True, check=True).stdout
+    return [ROOT / os.fsdecode(p) for p in out.split(b"\0") if p]
+
+
+def email_hits(files):
+    # A link can carry an address as %40 or %2540 instead of @ (#101).
+    return [p for p in files if EMAIL.search(unquote(unquote(p.read_text(errors="ignore"))))]
+
+
+def test_tracked_preserves_filename_boundaries(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    name = "West Mercy.csv"
+    (tmp_path / name).touch()
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "--", name], cwd=tmp_path, check=True)
+    assert tracked("*.csv") == [tmp_path / name]
+
+
+def test_email_scan_reports_only_paths_after_url_decoding(tmp_path):
+    files = [tmp_path / name for name in ("clean", "once", "twice")]
+    for p, text in zip(files, ["safe", "staff%40example.org", "staff%2540example.org"]):
+        p.write_text(text)
+    assert email_hits(files) == files[1:]
 
 
 def test_no_email_address_is_in_any_published_data_file():
     files = [p for p in tracked("data", "data.json", "CATALOG.md") if p.suffix in (".csv", ".json", ".md", ".txt")]
     assert len(files) > 5
-    # decoded too: a link can carry an address as %40 (or %2540) instead of @ (#101)
-    texts = {str(p.relative_to(ROOT)): unquote(unquote(p.read_text(errors="ignore"))) for p in files}
-    found = {name: m.group() for name, text in texts.items() if (m := EMAIL.search(text))}
-    assert found == {}
+    assert email_hits(files) == []
 
 
 def test_every_saved_cms_hpt_txt_has_only_empty_or_redacted_contacts():
