@@ -57,6 +57,7 @@ def test_a_half_split_contact_keeps_the_missing_field_issue():
     assert e.issues == ["missing contact-email"] and e.as_dict()["has_contact"] is False
 
 
+@pytest.mark.filterwarnings("error:'str' is not supported as a fill value")
 def test_the_catalog_has_no_contact_columns_and_a_hospital_has_a_contact_if_any_entry_does(tmp_path, monkeypatch):
     disc = tmp_path / "data" / "discovery"
     disc.mkdir(parents=True)

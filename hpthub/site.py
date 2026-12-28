@@ -92,7 +92,7 @@ def catalog() -> pd.DataFrame:
     # campuses = distinct cms-hpt.txt location names attached to the CCN
     locs = reg[reg["location_name"] != ""].groupby("ccn")["location_name"].apply(
         lambda s: len({x.strip() for v in s for x in v.split(";") if x.strip()}))
-    reg["n_campuses"] = reg["ccn"].map(locs).fillna("").map(lambda v: str(int(v)) if v != "" else "")
+    reg["n_campuses"] = reg["ccn"].map(locs).map(lambda v: str(int(v)) if pd.notna(v) else "")
     if "mrf_bytes" in reg.columns:
         ok = [plausible_size(float(b) if b not in ("", None) else None, ct)
               for b, ct in zip(reg["mrf_bytes"], reg.get("mrf_content_type", [""] * len(reg)))]
@@ -489,7 +489,8 @@ def build() -> Path:
     cat["npis"] = cat["ccn"].map(npis)
     cat["npi_source"] = cat["ccn"].map(npi_src)
     cat = cat.copy()
-    cat["care_compare"] = cat["ccn"].map(care_compare_profiles()).fillna("")
+    profiles = care_compare_profiles()
+    cat["care_compare"] = cat["ccn"].map(lambda c: profiles.get(c, ""))
     cat.to_csv(ROOT / "data" / "catalog.csv", index=False)
 
     crawled = cat[cat["match_status"] != ""]
