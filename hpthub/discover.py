@@ -660,7 +660,7 @@ def _formats(m: pd.DataFrame) -> pd.DataFrame:
 def add_head(m: pd.DataFrame) -> pd.DataFrame:
     """Step 2: HTTP HEAD every price-file link, plus its first 16 KB for last_updated_on."""
     m = m.drop(columns=[c for c in (*HEAD_COLS, "mrf_format") if c in m.columns])
-    urls = sorted({u for u in m["mrf_url"] if guard.price_url_key(u) is not None})
+    urls = sorted({u for u in m["mrf_url"] if isinstance(u, str) and u.lower().startswith("http")})
     if urls:
         m = m.merge(head_all(urls), on="mrf_url", how="left")
     for c in HEAD_COLS:

@@ -196,10 +196,17 @@ def test_head_outage_keeps_previous_files(crawl, tmp_path, monkeypatch, combined
 
 
 def test_add_head_checks_uppercase_scheme_with_host(crawl, tmp_path):
-    urls = ["HTTPS://example.org/price.csv", "https:///price.csv"]
+    urls = ["HTTPS://example.org/price.csv"]
     checked = discover.add_head(pd.DataFrame({"mrf_url": urls}))
     assert checked.mrf_http_status.iloc[0] == 200
-    assert pd.isna(checked.mrf_http_status.iloc[1])
+    guard.check_price_floors(tmp_path / NAMES[2], pd.DataFrame(), checked, head=True)
+
+
+def test_add_head_records_hostless_error_without_counting_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(discover.progress, "_api", lambda *a, **kw: None)
+    checked = discover.add_head(pd.DataFrame({"mrf_url": ["https:///x"]}))
+    assert "No host supplied" in str(checked.mrf_error.iloc[0])
+    assert isinstance(checked.mrf_access_issue.iloc[0], str) and checked.mrf_access_issue.iloc[0]
     guard.check_price_floors(tmp_path / NAMES[2], pd.DataFrame(), checked, head=True)
 
 
