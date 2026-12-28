@@ -451,18 +451,18 @@ def build() -> Path:
         fill = cat["ccn"].isin(irs.index) & (cat["ein"] == "")
         cat.loc[fill, "ein"] = cat.loc[fill, "ccn"].map(irs)
     cat["ein_990"] = ""
+    ein_status = exempt_eins()
     if len(xw):
         # The Schedule H filer EIN is shown only when it adds something: not when one of the
         # hospital's own price-file EINs already files a full Form 990, and never when it is
         # another hospital's own price-file EIN (a sibling in the same system).
-        st = exempt_eins()
         pf = xw[xw["source"] == "price-file name"]
         own = pf.groupby("ccn")["ein"].agg(set)
         owner_of = pf.groupby("ein")["ccn"].agg(set)
         def fin(ccn):
             e = irs.get(ccn, "")
             mine = own.get(ccn, set())
-            if not e or e in mine or any(st.get(x) == "full" for x in mine):
+            if not e or e in mine or any(ein_status.get(x) == "full" for x in mine):
                 return ""
             return "" if owner_of.get(e, set()) - {ccn} else e
         cat["ein_990"] = cat["ccn"].map(fin)
@@ -530,7 +530,7 @@ def build() -> Path:
         "totals": price_totals(cat),
         "columns": list(cat.columns),
         "rows": cat.values.tolist(),
-        "exempt_eins": exempt_eins(),
+        "exempt_eins": ein_status,
         "fac_audits": fac_audits(),
     }
     out = ROOT / "data.json"

@@ -129,3 +129,20 @@ def test_catalog_uses_domain_checked_at_crawl_date(tmp_path, monkeypatch):
     ]).to_csv(tmp_path / "data" / "discovery" / "domains.csv", index=False)
     cat = site.catalog()
     assert list(cat["checked_at"]) == ["2026-01-02"]
+
+
+@pytest.mark.parametrize("has_crosswalk", [True, False])
+def test_build_uses_one_ein_classification(tmp_path, monkeypatch, has_crosswalk):
+    import json
+    from unittest.mock import Mock
+    crawl_with_dates(tmp_path, monkeypatch, ["2026-07-01"])
+    if has_crosswalk:
+        xw = pd.DataFrame([{"ccn": "000001", "ein": "E", "source": "price-file name"},
+                           {"ccn": "000001", "ein": "F", "source": "IRS Schedule H"}])
+        monkeypatch.setattr(site, "ein_crosswalk", lambda cat: xw)
+    lookup = Mock(return_value={"E": "full"})
+    monkeypatch.setattr(site, "exempt_eins", lookup)
+    payload = json.loads(site.build().read_text())
+    assert payload["exempt_eins"] == {"E": "full"}
+    assert payload["rows"][0][payload["columns"].index("ein_990")] == ""
+    lookup.assert_called_once_with()
