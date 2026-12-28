@@ -1,6 +1,7 @@
 """A failed download must leave the committed dataset alone (scripts irs990_schedule_h, fac_audits, exempt_eins)."""
 
 import runpy
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
@@ -175,3 +176,26 @@ def test_care_compare_ccns_keeps_the_file_when_every_profile_is_empty(monkeypatc
     with pytest.raises(SystemExit):
         ns["main"]()
     assert existing.read_text() == DATASET
+
+
+def test_fac_audits_prefers_latest_revision(monkeypatch, tmp_path):
+    out = tmp_path / "result.csv"
+    ns = load(monkeypatch, "fac_audits.py", out)
+    ns["main"].__globals__["ROOT"] = tmp_path
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data/ccn_ein.csv").write_text("ein\n11-1111111\n")
+    order = []
+    audits = [dict(auditee_ein="111111111", auditee_name="A", report_id=id_, audit_year=y, fac_accepted_date=d)
+              for id_, y, d in [("D", 2024, None), ("C", 2024, "2025-01-15"), ("A", 2024, "2025-06-01"),
+                                ("B", 2024, "2025-06-01"), ("Z", 2023, "2026-01-01")]]
+
+    def get(self, url, params, timeout):
+        order.append(params["order"])
+        return SimpleNamespace(status_code=200, ok=True, headers={}, json=lambda: audits)
+
+    monkeypatch.setattr(Session, "get", get)
+    for _ in range(2):
+        ns["main"]()
+        assert out.read_text().splitlines()[1] == "11-1111111,B,2024,A"
+        audits.reverse()
+    assert order == ["audit_year.desc.nullslast,fac_accepted_date.desc.nullslast,report_id.desc"] * 2

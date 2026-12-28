@@ -31,6 +31,10 @@ UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research regi
       "X-Api-Key": os.environ.get("FAC_API_KEY") or "DEMO_KEY"}
 
 
+def revision(audit: dict) -> tuple[int, str, str]:
+    return int(audit["audit_year"] or 0), audit["fac_accepted_date"] or "", audit["report_id"]
+
+
 def main() -> None:
     eins = sorted({r["ein"].replace("-", "") for r in csv.DictReader((ROOT / "data" / "ccn_ein.csv").open())
                    if r["ein"]})
@@ -42,7 +46,8 @@ def main() -> None:
         for attempt in range(3):
             r = s.get(API, params={"auditee_ein": f"in.({','.join(chunk)})",
                                    "select": "report_id,auditee_ein,auditee_name,audit_year,fac_accepted_date",
-                                   "order": "audit_year.desc", "limit": "5000"}, timeout=120)
+                                   "order": "audit_year.desc.nullslast,fac_accepted_date.desc.nullslast,report_id.desc",
+                                   "limit": "5000"}, timeout=120)
             if r.status_code != 429:
                 break
             time.sleep(60)
@@ -51,7 +56,7 @@ def main() -> None:
             continue
         for a in r.json():
             e = str(a["auditee_ein"])
-            if e not in best or str(a["audit_year"]) > str(best[e]["audit_year"]):
+            if e not in best or revision(a) > revision(best[e]):
                 best[e] = a
         print(f"batch {i}: {len(best)} EINs with an audit so far (remaining quota "
               f"{r.headers.get('X-RateLimit-Remaining')})", flush=True)
