@@ -134,6 +134,7 @@ def test_gzip_preserves_zip(mock_http):
 @pytest.mark.parametrize("etag, byte_range, message", [
     ('"v2"', "bytes 3-5/6", "Remote file has changed"),
     ('"v1"', "bytes 2-5/6", "Incorrect resume position"),
+    ('"v1"', "bytes unknown", "Invalid Content-Range header"),
 ])
 def test_reject_unsafe_resume(mock_http, tmp_path, etag, byte_range, message):
     url = "http://example.org/a.csv"

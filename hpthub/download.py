@@ -144,7 +144,7 @@ def validate_partial_response(response, offset, expected_etag):
     match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
 
     if not match:
-        raise ValueError("Invalid Content_Range header")
+        raise ValueError("Invalid Content-Range header")
 
     start, end, total = map(int, match.groups())
 
