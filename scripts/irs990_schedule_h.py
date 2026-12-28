@@ -12,6 +12,7 @@ Usage: python scripts/irs990_schedule_h.py 2025 2024
 from __future__ import annotations
 
 import csv
+import html
 import io
 import re
 import sys
@@ -36,7 +37,7 @@ UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research regi
 
 def tag(xml: str, name: str) -> str:
     m = re.search(rf"<{name}>([^<]*)</{name}>", xml)
-    return m.group(1).strip() if m else ""
+    return html.unescape(m.group(1)).strip() if m else ""
 
 
 def facilities(xml: str) -> list[dict]:
@@ -90,7 +91,8 @@ def main(years: list[str]) -> None:
                         fac = facilities(xml)
                         if not ein or not fac:
                             continue
-                        filer = tag(xml.split("</Filer>")[0], "BusinessNameLine1Txt")
+                        filer_xml = xml.partition("<Filer>")[2].partition("</Filer>")[0]
+                        filer = tag(filer_xml, "BusinessNameLine1Txt") or tag(filer_xml, "BusinessNameLine1")
                         for f in fac:
                             f.update(ein=f"{ein[:2]}-{ein[2:]}", filer_name=filer, tax_period_end=period)
                         if ein not in rows or period > rows[ein][0]:
