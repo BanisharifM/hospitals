@@ -33,6 +33,11 @@ resolve_conflicts() {
   return 1
 }
 
+rebuild_failed() {
+  echo "Catalog not pushed. The branch was rebased; inspect git status and finish the rebuild before retrying." >&2
+  exit 1
+}
+
 for i in 1 2 3 4; do
   if git pull --rebase origin main; then
     git push && exit 0
@@ -40,13 +45,13 @@ for i in 1 2 3 4; do
     :  # the pull failed for another reason (network, remote): nothing to resolve, try again
   else
     resolve_conflicts || { git rebase --abort; exit 1; }
-    python -m hpthub site || exit 1
-    git add -- $GENERATED || exit 1
+    python -m hpthub site || rebuild_failed
+    git add -- $GENERATED || rebuild_failed
     git diff --cached --quiet
     case $? in
       0) ;;  # nothing to commit
-      1) git commit -m "data: rebuilt after a rebase on the latest main" || exit 1 ;;
-      *) exit 1 ;;
+      1) git commit -m "data: rebuilt after a rebase on the latest main" || rebuild_failed ;;
+      *) rebuild_failed ;;
     esac
     git push && exit 0
   fi

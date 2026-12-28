@@ -162,6 +162,9 @@ def test_rebuild_errors_prevent_publication(world, failure, monkeypatch):
     else:
         assert failure in commands
         assert result.returncode != 0, commands
+        index = [] if failure == "add" else ["--cached"]
+        assert git(bot, "diff", *index, "--name-only", "--", "data.json") == "data.json"
+        assert "finish the rebuild before retrying" in result.stderr
         assert commands[-1] == failure
         assert "push" not in commands
         assert git(remote, "rev-parse", "main") == before
