@@ -12,16 +12,33 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
 
-def load(name):
-    sys.path.insert(0, str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+@pytest.fixture
+def load(monkeypatch):
+    def load_module(name):
+        with monkeypatch.context() as scoped:
+            scoped.setattr(sys, "path", sys.path.copy())
+            sys.path.insert(0, str(SCRIPTS))
+            spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    return load_module
 
 
-find_websites = load("find_websites")
-verify_websites = load("verify_websites")
+@pytest.mark.parametrize("name", ["verify_websites", "missing_module"])
+def test_loading_restores_path(load, name):
+    before = sys.path.copy()
+    if name == "missing_module":
+        with pytest.raises(FileNotFoundError):
+            load(name)
+    else:
+        load(name)
+    assert sys.path == before
+
+
+@pytest.fixture
+def verify_websites(load):
+    return load("verify_websites")
 
 
 class Exited(Exception):
@@ -30,7 +47,9 @@ class Exited(Exception):
 
 
 @pytest.fixture
-def exit_code(monkeypatch):
+def exit_code(load, monkeypatch):
+    find_websites = load("find_websites")
+
     def fake_exit(code):
         raise Exited(code)
     monkeypatch.setattr(find_websites.os, "_exit", fake_exit)
@@ -69,13 +88,13 @@ def test_the_message_of_an_exit_with_text_is_printed(exit_code, capsys):
 
 def test_output_is_flushed_before_the_process_ends(exit_code, monkeypatch):
     flushed = []
-    monkeypatch.setattr(find_websites.sys.stdout, "flush", lambda: flushed.append("stdout"))
-    monkeypatch.setattr(find_websites.sys.stderr, "flush", lambda: flushed.append("stderr"))
+    monkeypatch.setattr(sys.stdout, "flush", lambda: flushed.append("stdout"))
+    monkeypatch.setattr(sys.stderr, "flush", lambda: flushed.append("stderr"))
     exit_code(lambda: None)
     assert flushed == ["stdout", "stderr"]
 
 
-def test_collect_keeps_the_results_and_counts_the_failures():
+def test_collect_keeps_the_results_and_counts_the_failures(verify_websites):
     def check(i):
         if i == 1:
             raise RuntimeError("site down")
@@ -89,23 +108,24 @@ def test_collect_keeps_the_results_and_counts_the_failures():
     assert timed_out is False
 
 
-def test_collect_cancels_the_checks_still_queued_when_time_runs_out():
-    started = []
+def test_collect_cancels_the_checks_still_queued_when_time_runs_out(verify_websites):
+    started = threading.Event()
     release = threading.Event()
 
-    def slow(i):
-        started.append(i)
-        release.wait(5)
-        return None
+    def slow():
+        started.set()
+        release.wait()
 
-    ex = ThreadPoolExecutor(max_workers=1)
-    futs = [ex.submit(slow, i) for i in range(8)]
-    found, errors, timed_out = verify_websites.collect(ex, futs, seconds=0.3)
-    release.set()
-    time.sleep(0.5)  # a task that was not cancelled would start now
-    assert timed_out is True
-    assert found == [] and errors == []
-    assert started == [0]
+    with ThreadPoolExecutor(max_workers=1) as ex:
+        try:
+            first = ex.submit(slow)
+            assert started.wait(5)
+            queued = [ex.submit(slow) for _ in range(7)]
+            found, errors, timed_out = verify_websites.collect(ex, [first, *queued], seconds=0)
+            assert timed_out and not found and not errors
+            assert all(f.cancelled() for f in queued)
+        finally:
+            release.set()
 
 
 @pytest.mark.parametrize("body, expected", [("", 0), ("raise SystemExit(3)", 3), ("raise RuntimeError('x')", 1)])
