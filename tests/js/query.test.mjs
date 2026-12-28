@@ -16,7 +16,7 @@ const names = (list) => list.map((h) => h.name);
 test("the address query round-trips and ignores values it does not know", () => {
   const q = parseQuery("?q=heart&state=tx&check=amber&web=known&sort=beds:desc");
   assert.deepEqual([q.q, q.state, q.check, q.web, q.sortKey, q.sortDir], ["heart", "TX", "amber", "known", "beds", -1]);
-  assert.equal(parseQuery(toSearch(q)).check, "amber");
+  assert.deepEqual(parseQuery(toSearch(q)), q);
   const bad = parseQuery("?state=Texas&check=bogus&web=maybe&sort=drop table:asc");
   assert.deepEqual([bad.state, bad.check, bad.web, bad.sortKey], ["", "", "", "name"]);
   assert.equal(toSearch(defaultQuery()), "");

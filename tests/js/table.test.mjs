@@ -29,8 +29,10 @@ test("the table keeps its caption, and a link that is not a web address is shown
 test("the EIN column lists the Form 990 filer after the hospital's own EINs", () => {
   const ein = COLUMNS.find((c) => c.key === "ein");
   const html = ein.cell(h, ctx);
-  assert.ok(html.indexOf("11-1111111") < html.indexOf("990:"));
-  assert.ok(html.includes("22-2222222"));
+  const hospital = html.indexOf("11-1111111");
+  const filer = html.indexOf("22-2222222");
+  assert.ok(hospital >= 0 && filer >= 0);
+  assert.ok(hospital < html.indexOf("990:") && html.indexOf("990:") < filer);
   assert.ok(!ein.cell({ ...h, ein990: "11-1111111" }, ctx).includes("990:"));
 });
 
