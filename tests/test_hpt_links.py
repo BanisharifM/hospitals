@@ -60,7 +60,8 @@ def test_anything_else_is_dropped(value):
 
 def test_a_dropped_value_is_kept_in_the_issue_text():
     assert clean("javascript:alert(1)")[1] == ["mrf-url is not an http(s) link; dropped 'javascript:alert(1)'"]
-    assert len(clean("x" * 500)[1][0]) < 140  # long values are cut at 80 characters
+    value = "1234567890" * 50
+    assert clean(value)[1][0].endswith(f"'{value[:80]}'")
 
 
 def test_an_empty_value_is_not_an_issue():

@@ -19,7 +19,7 @@ KEY_SPELLINGS = {
     "spaced": lambda k: k.replace("-", " "),
 }
 
-word = st.text(alphabet=string.ascii_letters + string.digits + " .,&'-", min_size=1, max_size=30).map(str.strip).filter(lambda v: v and not v.endswith((";", ",", "|")))
+word = st.text(alphabet=string.ascii_letters + string.digits + " .,&'-", min_size=1, max_size=30).map(str.strip).filter(lambda v: v and not v.endswith(","))
 host = st.from_regex(r"[a-z]{2,10}\.(org|com|net)", fullmatch=True)
 url = st.builds(lambda h, p: f"https://{h}/{p}", host, st.from_regex(r"[a-z0-9_.-]{1,20}", fullmatch=True))
 email = st.builds(lambda u, h: f"{u}@{h}", st.from_regex(r"[a-z]{1,8}", fullmatch=True), host)
