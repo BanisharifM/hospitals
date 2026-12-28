@@ -351,16 +351,6 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         for d in str(u["domains"]).split():
             rivals.setdefault(d, []).append((u["ccn"], u["name"], u.get("city", "")))
 
-    raw_owner: dict[tuple[str, str, str], float] = {}
-
-    def rival_raw(d: str, loc: str, ccn: str, rs: float) -> float:
-        """Best name_score (no city bonus) among rivals whose hospital_score equals ``rs``."""
-        key = (d, loc, ccn)
-        if key not in raw_owner:
-            raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
-                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
-        return raw_owner[key]
-
     def owns(sc: float, d: str, loc: str, h) -> bool:
         """This hospital keeps the entry unless a rival on the domain scores higher
         and names at least as many of the entry's distinctive words (so
@@ -371,18 +361,20 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
         words = common[d]
         cover = loc_cover(h["name"], h.get("city", ""), loc, words)
-        rs, rc = 0.0, 0
+        tied_names = []
         for c, n, ci in rivals.get(d, []):
             if c == h["ccn"]:
                 continue
             score = hospital_score(n, ci, loc)
-            coverage = loc_cover(n, ci, loc, words)
-            if score > sc and coverage >= cover:
+            if score < sc or loc_cover(n, ci, loc, words) < cover:
+                continue
+            if score > sc:
                 return False
-            rs, rc = max((rs, rc), (score, coverage))
-        if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
-            return False
-        return True
+            tied_names.append(n)
+        if not tied_names:
+            return True
+        raw = name_score(h["name"], loc)
+        return not any(name_score(n, loc) > raw for n in tied_names)
 
     # Entries that a registry hospital owns on one of its domains. The same file is
     # sometimes served on another domain where a different hospital is the only one

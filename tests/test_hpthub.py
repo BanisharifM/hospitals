@@ -101,6 +101,30 @@ def test_nonleading_rival_can_disqualify_owner():
     assert "martin" not in matched_urls(reg)
 
 
+def _owners_of_west_entry(brand, hospitals):
+    domain = "example.org"
+    reg = pd.DataFrame(hospitals, columns=["ccn", "name", "city"]).assign(domains=domain)
+    doms = pd.DataFrame([{"domain": domain, "found": True}])
+    entries = pd.DataFrame([{"domain": domain, "location_name": f"{brand} {campus}", "mrf_url": campus}
+                            for campus in ("west", "east", "main")])
+    result = match(reg, doms, entries)
+    return set(result.loc[(result.match_status == "matched") & (result.mrf_url == "west"), "ccn"])
+
+
+def test_higher_score_with_less_coverage_does_not_mask_tie():
+    brand = "pine springfield summerbridge"
+    owners = _owners_of_west_entry(brand, [("000001", "pine", "west"), ("000002", brand, ""),
+                                          ("000003", "pine west", "")])
+    assert owners == {"000002", "000003"}
+
+
+def test_same_tied_rival_must_have_coverage_and_better_name():
+    brand = "pine vale northumberlandsouth"
+    owners = _owners_of_west_entry(brand, [("000001", "pine", "west"), ("000002", "pine", "west"),
+                                          ("000003", "pine vale", "")])
+    assert owners == {"000001", "000002", "000003"}
+
+
 def test_name_cleaning_and_abbreviations():
     assert name_score("Uh Cleveland Medical Center", "University Hospitals Cleveland Medical Center") >= 0.8
     assert name_score("Ochsner Medical Center Acute",
