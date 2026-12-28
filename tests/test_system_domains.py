@@ -91,6 +91,12 @@ def test_regional_rule_scope(system, home, away):
     assert assigned_system(*away) != system
 
 
+def test_chs_does_not_claim_miami_when_an_earlier_rule_changes():
+    for pattern, _, system in load_system_rules():
+        if system == "CHS":
+            assert not pattern.search("North Shore Medical Center FL")
+
+
 def test_unscoped_rules_with_broad_first_matches():
     multistate = {
         "AdventHealth", "Adventist Health", "Ascension", "Aspirus", "Atrium Health", "Avera",

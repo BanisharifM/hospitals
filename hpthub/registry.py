@@ -419,9 +419,6 @@ def load_system_rules() -> list[tuple[re.Pattern, str, str]]:
             if states := _RULE_STATES.get(system):
                 # The name pattern may already consume the state on one alternative.
                 pattern = rf"(?=(?:{pattern})).* (?:{states})\Z"
-            elif system == "CHS":
-                # Only the Shore Medical Center alias collides, not the whole chain.
-                pattern = rf"^(?!.*\bshore medical center\b.* (?:MA|NJ)\Z).*(?:{pattern})"
             pattern = _STATE_CODE.sub(lambda m: f"(?-i:{m.group()})", pattern)
             out.append((re.compile(pattern, re.I), r["domains"].strip(), system))
     return out

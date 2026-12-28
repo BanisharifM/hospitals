@@ -156,7 +156,7 @@ pattern,domains,system
 \bbaptist medical center\b.*\bTX\b,baptisthealthsystem.com tenethealth.com,Baptist Health System (Tenet)
 \bbaptist health brookwood\b|\bprinceton baptist\b,brookwoodbaptisthealth.com tenethealth.com,Tenet AL
 \btenet\b|\bdetroit receiving\b|\bdesert regional\b|\bhemet global\b|\bsaint francis hospital\b.*\bTN\b|\bhospitals of providence\b|\bvhs\b|\bbrookwood\b|\bprinceton baptist\b|\bst\.? joseph medical center\b.*\bTX\b|\bmacneal\b|\bnorthwest medical center\b.*\bAZ\b|\bst\.? mary'?s hospital\b.*\bAZ\b,tenethealth.com,Tenet
-\bcommunity health systems\b|\bmerit health\b|\bgrandview medical\b|\bgadsden regional\b|\bnorthwest health\b|\bnorthwest medical center-springdale\b|\blaredo medical\b|\bnorth alabama medical\b|\bshore medical center\b|\bbon secours st marys\b,chs.net,CHS
+\bcommunity health systems\b|\bmerit health\b|\bgrandview medical\b|\bgadsden regional\b|\bnorthwest health\b|\bnorthwest medical center-springdale\b|\blaredo medical\b|\bnorth alabama medical\b|\bbon secours st marys\b,chs.net,CHS
 \bintermountain\b,intermountainhealthcare.org,Intermountain Health
 \bcentura\b|\bpenrose\b|\bst mary-corwin\b|\bporter\b.*\bCO\b,commonspirit.org adventhealth.com,CommonSpirit Colorado
 \buchealth\b|\buch-memorial\b|\buniversity of colorado hospital\b,uchealth.org,UCHealth
