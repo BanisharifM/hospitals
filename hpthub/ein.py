@@ -37,7 +37,9 @@ def _names(url: str) -> list[str]:
     p = up.urlparse(str(url))
     path = up.unquote(p.path)
     out = [re.split(r"[\\/]", path)[-1]]
-    for key, value in up.parse_qsl(p.query):
+    for part in p.query.split("&"):
+        key, sep, value = part.partition("=")
+        key, value = (up.unquote_plus(key), up.unquote_plus(value)) if sep else ("", up.unquote(part))
         name = re.split(r"[\\/]", value)[-1]
         if key.lower() in {"file", "filename", "name", "dn"} or re.search(r"(?:^|[-_ ])standard[-_ ]?charges(?:\b|_)", name, re.I):
             out.append(name)

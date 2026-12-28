@@ -22,8 +22,9 @@ def test_zip_matches_require_observed_geography(zipcode):
 
 def test_query_ein_needs_filename_evidence():
     prefix = "https://x.org/prices.csv?"
-    for query in ("request=123456789_batch", "123456789_standardcharges.csv=x",
+    for query in ("request=123456789_batch", "123456789_standardcharges.csv=x", "123456789_standardcharges.csv=",
                   "request=batch%26filename%3D123456789_batch"):
         assert ein.from_url(prefix + query) == ("", "")
-    for query in ("FileName=dir%5C123456789_batch.csv", "object=dir%2F123456789_standard-charges.csv"):
+    for query in ("FileName=dir%5C123456789_batch.csv", "object=dir%2F123456789_standard-charges.csv",
+                  "123456789_hospital_standardcharges.csv"):
         assert ein.from_url(prefix + query) == ("12-3456789", "")
