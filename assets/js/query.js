@@ -29,6 +29,8 @@ export const SORTERS = {
 };
 const NUMERIC = new Set(["beds", "campuses", "files", "size", "confidence"]);
 
+export const initialSortDir = (key) => NUMERIC.has(key) ? -1 : 1;
+
 export const defaultQuery = () => ({ q: "", state: "", type: "", check: "", web: "", exclExempt: true, sortKey: "name", sortDir: 1 });
 
 export function parseQuery(search) {

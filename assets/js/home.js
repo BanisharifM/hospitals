@@ -1,6 +1,6 @@
 // Entry point of the main page: loads the data, then wires the map, filters, table and detail panel together.
 import { buildHospitals, summarize, ownerLists, exportRows, STATUS } from "./model.js";
-import { parseQuery, toSearch, filterHospitals, sortHospitals, typeOptions, defaultQuery } from "./query.js";
+import { parseQuery, toSearch, filterHospitals, sortHospitals, initialSortDir, typeOptions, defaultQuery } from "./query.js";
 import { esc, fmt, compact, dateLabel, toCsv, own } from "./format.js";
 import { COLUMNS, defaultColumns, tableHtml, cardsHtml } from "./table.js";
 import { initDrawer } from "./drawer.js";
@@ -9,6 +9,7 @@ import { ICONS } from "./icons.js";
 import { readJson, writeJson } from "./storage.js";
 
 const $ = (s) => document.querySelector(s);
+const cardsLayout = matchMedia("(max-width: 760px)");
 const PAGE_SIZES = [25, 50, 100, 250];
 const SEARCH_DELAY_MS = 150;
 const TOAST_MS = 1800;
@@ -173,17 +174,24 @@ function clearFilter(key) {
 function update() {
   current = sortHospitals(filterHospitals(hospitals, view.query), view.query);
   history.replaceState(null, "", location.pathname + toSearch(view.query));
+  keepFocus(() => renderChips(current.length), "#q");
+  renderPage();
+}
+
+function renderPage() {
   const pages = Math.max(1, Math.ceil(current.length / view.size));
   view.page = Math.min(view.page, pages);
   const slice = current.slice((view.page - 1) * view.size, view.page * view.size);
-  const columns = COLUMNS.filter((c) => c.fixed || view.cols.has(c.key));
   const ctx = { q: view.query.q, lists: view.lists };
   const table = $("#tbl");
   table.classList.toggle("compact", view.density === "compact");
   keepFocus(() => {
-    renderChips(current.length);
-    table.innerHTML = tableHtml(slice, columns, view.query, ctx);
-    $("#cards").innerHTML = cardsHtml(slice, ctx);
+    if (cardsLayout.matches) {
+      $("#cards").innerHTML = cardsHtml(slice, ctx);
+    } else {
+      const columns = COLUMNS.filter((c) => c.fixed || view.cols.has(c.key));
+      table.innerHTML = tableHtml(slice, columns, view.query, ctx);
+    }
     renderPager(pages);
   }, "#q");
   syncMobileSort();
@@ -214,6 +222,7 @@ function renderColumnsMenu() {
 
 // ---------- Wiring ----------
 function wire() {
+  cardsLayout.addEventListener("change", renderPage);
   let timer;
   $("#q").addEventListener("input", (e) => {
     view.query.q = e.target.value.trim();
@@ -262,8 +271,7 @@ function wire() {
     const sort = e.target.closest("[data-sort]");
     if (sort) {
       const key = sort.dataset.sort;
-      const numeric = COLUMNS.find((c) => c.sort === key)?.num;
-      view.query.sortDir = view.query.sortKey === key ? -view.query.sortDir : numeric ? -1 : 1;
+      view.query.sortDir = view.query.sortKey === key ? -view.query.sortDir : initialSortDir(key);
       view.query.sortKey = key;
       update();
       return;
@@ -271,7 +279,7 @@ function wire() {
     const pageButton = e.target.closest("[data-page]");
     if (pageButton && !pageButton.disabled) {
       view.page = +pageButton.dataset.page;
-      update();
+      renderPage();
       $("#tbl-wrap").scrollTop = 0;
       const top = catalog.getBoundingClientRect().top + scrollY - 70;
       if (scrollY > top) scrollTo({ top, behavior: "smooth" });
@@ -280,23 +288,23 @@ function wire() {
     const row = e.target.closest("[data-open]");
     if (row && (e.target.closest(".row-open") || !e.target.closest("a, button, summary"))) openDrawer(hospitals[+row.dataset.open]);
   });
-  catalog.addEventListener("change", (e) => { if (e.target.id === "psize") { view.size = +e.target.value; view.page = 1; update(); } });
+  catalog.addEventListener("change", (e) => { if (e.target.id === "psize") { view.size = +e.target.value; view.page = 1; renderPage(); } });
   $("#tbl-wrap").addEventListener("scroll", (e) => e.target.classList.toggle("scrolled", e.target.scrollLeft > 2), { passive: true });
 
   for (const b of document.querySelectorAll("#density button")) {
-    b.addEventListener("click", () => { view.density = b.dataset.d; writeJson("hpt-density", view.density); syncDensity(); update(); });
+    b.addEventListener("click", () => { view.density = b.dataset.d; writeJson("hpt-density", view.density); syncDensity(); renderPage(); });
   }
   const colsMenu = $("#cols");
   colsMenu.addEventListener("toggle", () => { if (colsMenu.open) renderColumnsMenu(); });
   const saveCols = () => writeJson(COLS_KEY, [...view.cols]);
   $("#cols-panel").addEventListener("change", (e) => {
-    if (e.target.matches("input")) { e.target.checked ? view.cols.add(e.target.value) : view.cols.delete(e.target.value); saveCols(); update(); }
+    if (e.target.matches("input")) { e.target.checked ? view.cols.add(e.target.value) : view.cols.delete(e.target.value); saveCols(); renderPage(); }
   });
   $("#cols-panel").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cols]");
     if (!b) return;
     view.cols = new Set(b.dataset.cols === "all" ? COLUMNS.map((c) => c.key) : defaultColumns());
-    saveCols(); keepFocus(renderColumnsMenu, "#cols summary"); update();
+    saveCols(); keepFocus(renderColumnsMenu, "#cols summary"); renderPage();
   });
   document.addEventListener("click", (e) => { if (colsMenu.open && !colsMenu.contains(e.target)) colsMenu.open = false; });
   document.addEventListener("keydown", (e) => {
@@ -307,7 +315,7 @@ function wire() {
     }
   });
 
-  $("#m-sort").addEventListener("change", (e) => { view.query.sortKey = e.target.value; update(); });
+  $("#m-sort").addEventListener("change", (e) => { view.query.sortKey = e.target.value; view.query.sortDir = initialSortDir(view.query.sortKey); update(); });
   $("#m-dir").addEventListener("click", () => { view.query.sortDir *= -1; update(); });
 
   $("#export").addEventListener("click", () => {
