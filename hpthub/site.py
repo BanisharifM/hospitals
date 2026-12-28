@@ -1,10 +1,7 @@
 """Build the catalog: one row per (hospital, price file).
 
-Outputs
-- ``data/catalog.csv``: full catalog (every registry hospital; crawled ones have
-  their cms-hpt.txt fields and price-file link, format, size and date)
-- ``CATALOG.md``: the crawled hospitals as a Markdown table, readable on GitHub
-- ``data.json``: data for the browsable table in ``index.html``
+Build data/catalog.csv, data/ccn_ein.csv, CATALOG.md and data.json from the hospital
+registry and discovery results.
 """
 
 from __future__ import annotations
@@ -166,9 +163,7 @@ def confidence(r) -> tuple[str, str]:
 
 
 def dead_hosts(df: pd.DataFrame, min_files: int = 5) -> set[str]:
-    """Price-file servers that answered HTTP 404 to the HEAD request for every one of
-    at least ``min_files`` different files. A whole server "missing" every file more
-    likely means it does not answer HEAD requests, so these are not counted as failures."""
+    """Treat a host as inconclusive when all of at least min_files distinct price URLs return HTTP 404 or 410."""
     f = df[df.get("mrf_url", pd.Series("", index=df.index)).astype(str) != ""].drop_duplicates("mrf_url")
     if not len(f):
         return set()
