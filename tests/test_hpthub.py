@@ -74,6 +74,33 @@ def test_match_respects_other_hospitals_on_domain():
     assert list(m["mrf_url"]) == ["main"]
 
 
+def test_nonleading_rival_can_disqualify_owner():
+    domain = "encompasshealth.com"
+    reg = pd.DataFrame([
+        ("223029", "Fairlawn Rehab Hosp, An Affiliate Of Encompass Hlt", "Worcester"),
+        ("043029", "Encompass Health Rehabilitation Hospital", "Jonesboro"),
+        ("103044", "Encompass Health Rehab Hospital An Affiliate Of Ma", "Stuart"),
+    ], columns=["ccn", "name", "city"]).assign(domains=domain)
+    doms = pd.DataFrame([{"domain": domain, "found": True}])
+    brand = "Encompass Health Rehabilitation Hospital"
+    ent = pd.DataFrame([
+        (brand + ", an affiliate of Martin Health", "martin"),
+        (brand + " of Dallas", "dallas"),
+        (brand + " of Austin", "austin"),
+    ], columns=["location_name", "mrf_url"]).assign(domain=domain)
+
+    def matched_urls(universe):
+        result = match(reg.head(1), doms, ent, universe=universe)
+        return set(result.loc[result.match_status == "matched", "mrf_url"])
+
+    # Martin Health: Fairlawn (0.613, 1) covers more than Jonesboro (0.758, 0),
+    # but Stuart (0.703, 1) beats Fairlawn while covering its distinctive word.
+    assert "martin" in matched_urls(reg.head(2))
+    tied = reg.head(1).assign(ccn="999999")
+    assert "martin" in matched_urls(pd.concat([reg.head(2), tied]))
+    assert "martin" not in matched_urls(reg)
+
+
 def test_name_cleaning_and_abbreviations():
     assert name_score("Uh Cleveland Medical Center", "University Hospitals Cleveland Medical Center") >= 0.8
     assert name_score("Ochsner Medical Center Acute",

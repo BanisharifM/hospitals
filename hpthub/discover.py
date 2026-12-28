@@ -350,14 +350,6 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     for _, u in universe.iterrows():
         for d in str(u["domains"]).split():
             rivals.setdefault(d, []).append((u["ccn"], u["name"], u.get("city", "")))
-    best_owner: dict[tuple[str, str], float] = {}
-
-    def owner_score(d: str, loc: str, ccn: str) -> tuple[float, int]:
-        key = (d, loc, ccn)
-        if key not in best_owner:
-            best_owner[key] = max(((hospital_score(n, ci, loc), loc_cover(n, ci, loc, common.get(d, frozenset())))
-                                   for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
-        return best_owner[key]
 
     raw_owner: dict[tuple[str, str, str], float] = {}
 
@@ -377,11 +369,20 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         On a tie, the name without the city bonus decides: two hospitals in the same
         city both get the bonus and can both reach 1.0, so "Houston Methodist West
         Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
-        rs, rc = owner_score(d, loc, h["ccn"])
-        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
+        words = common[d]
+        cover = loc_cover(h["name"], h.get("city", ""), loc, words)
+        rs, rc = 0.0, 0
+        for c, n, ci in rivals.get(d, []):
+            if c == h["ccn"]:
+                continue
+            score = hospital_score(n, ci, loc)
+            coverage = loc_cover(n, ci, loc, words)
+            if score > sc and coverage >= cover:
+                return False
+            rs, rc = max((rs, rc), (score, coverage))
         if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
             return False
-        return sc >= rs or cover > rc
+        return True
 
     # Entries that a registry hospital owns on one of its domains. The same file is
     # sometimes served on another domain where a different hospital is the only one
