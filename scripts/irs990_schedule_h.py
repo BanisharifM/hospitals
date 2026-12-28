@@ -11,6 +11,8 @@ Usage: python scripts/irs990_schedule_h.py 2025 2024
 
 from __future__ import annotations
 
+import datetime as dt
+import xml.etree.ElementTree as ET
 import csv
 import io
 import re
@@ -34,36 +36,49 @@ UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research regi
                     "+https://github.com/Moqri-Lab/hospitals)"}
 
 
-def tag(xml: str, name: str) -> str:
-    m = re.search(rf"<{name}>([^<]*)</{name}>", xml)
-    return m.group(1).strip() if m else ""
+def read_return(data):
+    root = ET.fromstring(data)
+    header = root.find("{*}ReturnHeader")
+    form = root.find("{*}ReturnData/{*}IRS990")
+    if header is None or form is None:
+        raise ValueError("missing Form 990 or header")
+    ein = header.findtext("{*}Filer/{*}EIN", "").strip()
+    period = dt.date.fromisoformat(header.findtext("{*}TaxPeriodEndDt", ""))
+    if not re.fullmatch(r"[0-9]{9}", ein):
+        raise ValueError("invalid filer EIN")
+    filer = header.findtext("{*}Filer//{*}BusinessNameLine1Txt", "").strip()
+    amended = form.findtext("{*}AmendedReturnInd", "").strip().lower() in {"true", "1", "x"}
+    facilities = []
+    for group in root.findall("{*}ReturnData/{*}IRS990ScheduleH//{*}HospitalFacilitiesGrp"):
+        def field(name):
+            return group.findtext(".//{*}" + name, "").strip()
+        facilities.append(dict(ein=f"{ein[:2]}-{ein[2:]}", filer_name=filer, tax_period_end=period.isoformat(),
+                               facility_name=field("BusinessNameLine1Txt") or field("BusinessNameLine1"),
+                               facility_name2=field("BusinessNameLine2Txt"), address=field("AddressLine1Txt"),
+                               city=field("CityNm"), state=field("StateAbbreviationCd"), zip=field("ZIPCd")[:5]))
+    return ein, (period, amended), facilities
 
 
-def facilities(xml: str) -> list[dict]:
-    out = []
-    for g in re.findall(r"<HospitalFacilitiesGrp>(.*?)</HospitalFacilitiesGrp>", xml, re.S):
-        out.append({
-            "facility_name": tag(g, "BusinessNameLine1Txt") or tag(g, "BusinessNameLine1"),
-            "facility_name2": tag(g, "BusinessNameLine2Txt"),
-            "address": tag(g, "AddressLine1Txt"),
-            "city": tag(g, "CityNm"),
-            "state": tag(g, "StateAbbreviationCd"),
-            "zip": tag(g, "ZIPCd")[:5],
-        })
-    return out
+def submission_date(raw):
+    for fmt in ("%m/%d/%Y", "%Y-%m-%d"):
+        try:
+            return dt.datetime.strptime(raw, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def main(years: list[str]) -> None:
     sess = requests.Session()
     sess.headers.update(UA)
-    rows: dict[str, tuple[str, list[dict]]] = {}  # ein -> (tax period, facility rows)
+    returns = {}
     for year in years:
         idx = sess.get(f"{BASE}/{year}/index_{year}.csv", timeout=300)
         idx.raise_for_status()
-        want: dict[str, set[str]] = {}
+        want = {}
         for r in csv.DictReader(io.StringIO(idx.text)):
             if r.get("RETURN_TYPE", "").strip() == "990" and r.get("XML_BATCH_ID"):
-                want.setdefault(r["XML_BATCH_ID"].strip(), set()).add(r["OBJECT_ID"].strip())
+                want.setdefault(r["XML_BATCH_ID"].strip(), {})[r["OBJECT_ID"].strip()] = r.get("SUB_DATE", "").strip()
         print(f"{year}: {sum(map(len, want.values()))} Form 990 returns in {len(want)} batches", flush=True)
         for batch, ids in sorted(want.items()):
             url = f"{BASE}/{year}/{batch}.zip"
@@ -81,32 +96,41 @@ def main(years: list[str]) -> None:
                         oid = Path(name).name.split("_")[0]
                         if oid not in ids:
                             continue
-                        data = z.read(name)
-                        if b"HospitalFacilitiesGrp" not in data:
+                        try:
+                            ein, rank, facilities = read_return(z.read(name))
+                        except (ET.ParseError, ValueError) as error:
+                            print(f"{name}: unreadable return: {error}", file=sys.stderr)
                             continue
-                        xml = data.decode("utf-8", "replace")
-                        ein = tag(xml, "EIN")
-                        period = tag(xml, "TaxPeriodEndDt")
-                        fac = facilities(xml)
-                        if not ein or not fac:
-                            continue
-                        filer = tag(xml.split("</Filer>")[0], "BusinessNameLine1Txt")
-                        for f in fac:
-                            f.update(ein=f"{ein[:2]}-{ein[2:]}", filer_name=filer, tax_period_end=period)
-                        if ein not in rows or period > rows[ein][0]:
-                            rows[ein] = (period, fac)
+                        if ein not in returns or rank > returns[ein][0]:
+                            returns[ein] = (rank, {})
+                        if rank == returns[ein][0]:
+                            candidates = returns[ein][1]
+                            date = submission_date(ids[oid])
+                            if date in candidates and candidates[date] != facilities:
+                                candidates[date] = None
+                            else:
+                                candidates[date] = facilities
                         n += 1
-                print(f"  {batch}: {n} returns with Schedule H facilities ({len(rows)} EINs so far)", flush=True)
-    check_not_smaller(OUT, sum(len(v[1]) for v in rows.values()))
+                print(f"  {batch}: {n} valid returns ({len(returns)} EINs so far)", flush=True)
+    rows = {}
+    for ein, (_, candidates) in returns.items():
+        latest = max((date for date in candidates if date is not None), default=None)
+        selected = candidates[latest]
+        if selected is None or candidates.get(None, selected) != selected:
+            print(f"{ein}: unresolved return tie", file=sys.stderr)
+        elif selected:
+            rows[ein] = selected
+    count = sum(map(len, rows.values()))
+    check_not_smaller(OUT, count)
     cols = ["ein", "filer_name", "tax_period_end", "facility_name", "facility_name2", "address", "city", "state", "zip"]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
         for ein in sorted(rows):
-            for r in rows[ein][1]:
+            for r in rows[ein]:
                 w.writerow({k: r.get(k, "") for k in cols})
-    print(f"{sum(len(v[1]) for v in rows.values())} facilities from {len(rows)} EINs -> {OUT}")
+    print(f"{count} facilities from {len(rows)} EINs -> {OUT}")
 
 
 if __name__ == "__main__":
