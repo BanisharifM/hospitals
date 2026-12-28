@@ -121,3 +121,34 @@ def test_the_archive_pass_also_survives_a_parser_error(monkeypatch):
     assert dom.loc[0, "parse_issues"] == "fatal: parser error (ValueError)"
     assert dom.loc[0, "access_issue"] == "refused automated access (HTTP 403)"  # why the live file was not read
     assert not bool(dom.loc[0, "found"]) and dom.loc[0, "n_entries"] == 0 and len(ent) == 0
+
+
+def test_archive_releases_each_capture_before_waiting_again(monkeypatch):
+    import weakref
+
+    class Body(bytearray):
+        pass
+
+    bodies = {}
+    domains = ["first.org", "second.org"]
+    reg = pd.DataFrame({"domains": ["first.org first.org", "second.org"]})
+    dom = pd.DataFrame({"domain": domains, "found": False, "access_issue": "timed out"})
+
+    def capture(sess, domain):
+        body = Body(GOOD)
+        bodies[domain] = weakref.ref(body)
+        return "archive", "https://archive.org/", body
+
+    completed = discover.as_completed
+
+    def completions(futures, timeout):
+        for future in completed(futures, timeout=timeout):
+            domain = futures[future]
+            yield future
+            del future
+            assert bodies[domain]() is None
+
+    monkeypatch.setattr(discover, "archived_copy", capture)
+    monkeypatch.setattr(discover, "as_completed", completions)
+    dom, ent = discover.archive_pass(reg, dom, pd.DataFrame())
+    assert dom["found"].all() and sorted(ent["domain"]) == domains

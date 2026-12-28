@@ -716,37 +716,43 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
     for ds in reg["domains"]:
         doms = ds.split()
         if doms and not any(d in found for d in doms):
-            todo += [d for d in doms if d not in todo and issue.get(d)
-                     and issue[d] != "website address does not resolve"]
+            for d in doms:
+                if d not in todo and issue.get(d) and issue[d] != "website address does not resolve":
+                    todo.append(d)
     if not todo:
         return dom_df, ent_df
     print(f"trying archive copies for {len(todo)} unreadable domains", flush=True)
     sess = http.session(retries=1)
     new_entries = []
-    res = {}
+    tried = read = 0
     ex = ThreadPoolExecutor(max_workers=min(workers, 16))
     futs = {ex.submit(archived_copy, sess, d): d for d in todo}
     try:  # archives can be very slow: stop after ARCHIVE_MINUTES and keep what came back
-        for i, fut in enumerate(as_completed(futs, timeout=ARCHIVE_MINUTES * 60), 1):
+        for fut in as_completed(futs, timeout=ARCHIVE_MINUTES * 60):
+            d = futs.pop(fut)
+            tried += 1
             try:
-                res[futs[fut]] = fut.result()
+                alt = fut.result()
             except Exception:  # noqa: BLE001
-                res[futs[fut]] = None
+                alt = None
+            del fut
+            if alt:
+                read += 1
+                parsed = parse_safely(http.decode_text(alt[2]))
+                i = dom_df.index[dom_df["domain"] == d][0]
+                dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
+                    alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]
+                del alt
+                if parsed.ok:
+                    new_entries.extend(dict(domain=d, **e.as_dict()) for e in parsed.entries)
+                del parsed
             progress.report("step 1 of 2, archived copies (Internet Archive, Common Crawl) tried "
-                            "for unreadable websites", i, len(todo), force=i == len(todo))
+                            "for unreadable websites", tried, len(todo), force=tried == len(todo))
     except TimeoutError:
-        print(f"  archive pass stopped after {ARCHIVE_MINUTES} min: {len(res)} of {len(todo)} tried", flush=True)
-    ex.shutdown(wait=False, cancel_futures=True)
-    for d, alt in res.items():
-        if not alt:
-            continue
-        parsed = parse_safely(http.decode_text(alt[2]))
-        i = dom_df.index[dom_df["domain"] == d][0]
-        dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
-            alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]
-        if parsed.ok:
-            new_entries += [dict(domain=d, **e.as_dict()) for e in parsed.entries]
-    print(f"  {sum(1 for a in res.values() if a)} read from archives", flush=True)
+        print(f"  archive pass stopped after {ARCHIVE_MINUTES} min: {tried} of {len(todo)} tried", flush=True)
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+    print(f"  {read} read from archives", flush=True)
     if new_entries:
         ent_df = pd.concat([ent_df, pd.DataFrame(new_entries)], ignore_index=True)
     return dom_df, ent_df
