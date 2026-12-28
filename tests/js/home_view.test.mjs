@@ -14,6 +14,7 @@ function element(selector) {
   return elements.get(selector);
 }
 const media = element("media");
+media.matches = false;
 const density = element("compact");
 density.dataset.d = "compact";
 const catalog = element("#catalog");
@@ -93,8 +94,12 @@ test("presentation changes reuse sorted results", () => {
 test("the breakpoint switches layouts using the current matches", () => {
   assert.match(element("#tbl").innerHTML, /Example Hospital/);
   assert.equal(element("#cards").innerHTML, "");
+  assert.equal(element("#cards").hidden, true);
+  assert.equal(element("#tbl-wrap").hidden, false);
   media.matches = true;
   media.change();
+  assert.equal(element("#cards").hidden, false);
+  assert.equal(element("#tbl-wrap").hidden, true);
   assert.match(element("#cards").innerHTML, /Example Hospital/);
   element("#f-type").change({ target: { value: "Other" } });
   assert.match(element("#cards").innerHTML, /No hospitals/);

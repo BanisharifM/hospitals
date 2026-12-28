@@ -148,10 +148,8 @@ table.data.compact td{padding-top:7px;padding-bottom:7px}
 .pager .select{height:34px;width:auto}
 .empty{padding:56px 20px;text-align:center;color:var(--muted)}
 .empty h3{color:var(--ink);font-size:17px;margin-bottom:6px}
-.cards{display:none}
+.cards:not([hidden]){display:grid}
 @media (max-width:760px){
-  .tbl-wrap{display:none}
-  .cards{display:grid;gap:0}
   .hcard{padding:14px 16px;border-bottom:1px solid var(--line-2);display:grid;gap:10px;cursor:pointer}
   .hcard:active{background:var(--bg-2)}
   .hcard-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}

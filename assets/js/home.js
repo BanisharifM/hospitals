@@ -182,13 +182,15 @@ function renderPage() {
   view.page = Math.min(view.page, pages);
   const slice = current.slice((view.page - 1) * view.size, view.page * view.size);
   const ctx = { q: view.query.q, lists: view.lists };
-  const table = $("#tbl");
+  const cards = cardsLayout.matches;
+  $("#cards").hidden = !cards;
+  $("#tbl-wrap").hidden = cards;
   keepFocus(() => {
-    if (cardsLayout.matches) {
+    if (cards) {
       $("#cards").innerHTML = cardsHtml(slice, ctx);
     } else {
       const columns = COLUMNS.filter((c) => c.fixed || view.cols.has(c.key));
-      table.innerHTML = tableHtml(slice, columns, view.query, ctx);
+      $("#tbl").innerHTML = tableHtml(slice, columns, view.query, ctx);
     }
     renderPager(pages);
   }, "#q");
