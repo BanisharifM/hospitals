@@ -144,12 +144,13 @@ def main(argv=None):
     s = sub.add_parser("discover", help="fetch cms-hpt.txt for the first N hospitals, alphabetically")
     s.add_argument("--limit", type=int, default=100)
     s.add_argument("--workers", type=int, default=16)
-    s.add_argument("--include-exempt", action="store_true", help="include VA/DoD hospitals")
+    s.add_argument("--include-exempt", action="store_true",
+                   help="Include exempt VA, DoD, Indian Health Service and Indian Health Program hospitals.")
     s.add_argument("--stage", choices=["all", "txt", "prices"], default="all",
                    help="txt: read cms-hpt.txt files only; prices: then check the price-file links")
     s.set_defaults(fn=cmd_discover)
 
-    s = sub.add_parser("site", help="build data.json for the static browser")
+    s = sub.add_parser("site", help="Build the catalog CSV, CCN to EIN crosswalk, Markdown catalog and browser JSON.")
     s.set_defaults(fn=cmd_site)
 
     a = p.parse_args(argv)
