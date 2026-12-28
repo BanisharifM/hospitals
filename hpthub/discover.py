@@ -208,9 +208,6 @@ UNREADABLE = "cms-hpt.txt could not be read (error in our parser)"
 def parse_safely(text: str) -> hpttxt.HptFile:
     """hpttxt.parse(), with an error inside the parser recorded as a fatal issue of this one file.
 
-    fetch_domain() runs in crawl()'s worker threads and crawl() reads every result without a try,
-    so an exception from the parser would stop the whole run. It now costs one website instead.
-
     Only the error's type is recorded. Its message can quote the file, the file can hold staff
     names and emails, and parse_issues is published in data/discovery/domains.csv."""
     try:
@@ -282,9 +279,19 @@ def crawl(domains: list[str], workers: int = 16) -> tuple[pd.DataFrame, pd.DataF
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(fetch_domain, sess, d): d for d in domains}
         for i, fut in enumerate(as_completed(futs), 1):
-            res = fut.result()
-            dom_rows.append(res["domain"])
-            entry_rows.extend(res["entries"])
+            try:
+                res = fut.result()
+            except Exception as e:  # noqa: BLE001
+                dom_rows.append({
+                    "domain": futs[fut], "url": "", "final_url": "", "http_status": None,
+                    "content_type": "", "bytes": 0, "error": type(e).__name__,
+                    "access_issue": "website check failed", "source": "", "n_entries": 0,
+                    "parse_issues": "", "found": False,
+                    "checked_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                })
+            else:
+                dom_rows.append(res["domain"])
+                entry_rows.extend(res["entries"])
             if i % 50 == 0 or i == len(domains):
                 progress.report("step 1 of 2, websites (cms-hpt.txt) checked", i, len(domains),
                                 force=i == len(domains))
@@ -576,7 +583,7 @@ def head_mrf(sess, url: str) -> dict:
         rec["mrf_filename"] = mfn.group(1).strip() if mfn else ""
         cl = r.headers.get("Content-Length")
         rec.update(mrf_http_status=r.status_code, mrf_content_type=r.headers.get("Content-Type", ""),
-                   mrf_bytes=int(cl) if cl and cl.isdigit() else None,
+                   mrf_bytes=int(cl) if cl and cl.isascii() and cl.isdigit() else None,
                    mrf_last_modified=r.headers.get("Last-Modified", ""), mrf_final_url=r.url)
         if not plausible_size(rec["mrf_bytes"], rec["mrf_content_type"]):
             rec["mrf_bytes"] = None

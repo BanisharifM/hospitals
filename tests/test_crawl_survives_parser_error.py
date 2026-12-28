@@ -1,8 +1,8 @@
 """A bug in the cms-hpt.txt parser must cost one website, not the whole crawl.
 
-crawl() reads each worker's result without a try, so an exception raised while parsing one
-hospital's file used to end the run for every hospital. These tests make the parser raise on
-one file and require the crawl to finish, with the error written to that website's row.
+An exception raised while parsing one hospital's file used to end the run for every hospital.
+These tests make the parser raise on one file and require the crawl to finish, with the error
+written to that website's row.
 
 Two more things are required of that row. It must not carry the error's message, which can quote
 the file (staff names and emails) into a published CSV. And the hospital must come out as

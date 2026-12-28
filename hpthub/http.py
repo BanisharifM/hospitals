@@ -60,12 +60,12 @@ def fetch_head(sess: requests.Session, url: str, max_bytes: int = 2_000_000,
                 final_url=r.url,
                 status=r.status_code,
                 content_type=r.headers.get("Content-Type", ""),
-                content_length=int(cl) if cl and cl.isdigit() else None,
+                content_length=int(cl) if cl and cl.isascii() and cl.isdigit() else None,
                 last_modified=r.headers.get("Last-Modified", ""),
                 body=b"".join(chunks)[:max_bytes],
                 truncated=truncated,
             )
-    except requests.RequestException as e:
+    except (requests.RequestException, ValueError) as e:
         return Fetched(url, url, None, "", None, "", b"", False, error=type(e).__name__ + ": " + str(e)[:200])
 
 
