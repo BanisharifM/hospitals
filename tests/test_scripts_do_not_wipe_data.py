@@ -1,6 +1,7 @@
-"""A failed download must leave the committed dataset alone (scripts irs990_schedule_h, fac_audits, exempt_eins)."""
+"""Failed or incomplete imports must leave committed datasets alone."""
 
 import io
+import json
 import runpy
 import zipfile
 from pathlib import Path
@@ -127,62 +128,17 @@ META_ITEMS = [
 ]
 
 
-class JsonResp:
-    def __init__(self, data):
-        self._data = data
-
-    def json(self):
-        return self._data
-
-
-class CsvResp:
-    def __init__(self, text):
-        self.content = text.encode("utf-8")
-
-    def raise_for_status(self):
-        pass
-
-
-class OwnersSession:
-    """A session that answers every request, but with results too small to keep."""
-
-    def __init__(self, *a, **k):
-        self.headers = {}
-
-    def get(self, url, timeout=None, **k):
-        if url == CATALOG:
-            return JsonResp(CATALOG_JSON)
-        if url == ENROLLMENT_URL:
-            return CsvResp(ENROLLMENT_CSV)
-        if url == OWNERS_URL:
-            return CsvResp(OWNERS_CSV)
-        raise AssertionError(f"unexpected url {url}")
-
-
-class CareCompareSession:
-    """A session that answers every request, but with only one hospital CCN."""
-
-    def __init__(self, *a, **k):
-        self.headers = {}
-
-    def get(self, url, timeout=None, **k):
-        if url == META:
-            return JsonResp(META_ITEMS)
-        return CsvResp("facility id\n" + ("000001\n" if url.endswith("/hospital.csv") else ""))
-
-
 @pytest.mark.parametrize("guarded", ["ccn_npi", "hospital_owners"])
 def test_owners_keeps_both_files_when_one_result_shrinks(monkeypatch, tmp_path, guarded):
-    monkeypatch.setattr(requests, "Session", OwnersSession)
     npi_out = tmp_path / "ccn_npi.csv"
     owners_out = tmp_path / "hospital_owners.csv"
     npi_before = (DATASET.encode() if guarded == "ccn_npi" else
                   b"ccn,npi,enrolled_name\r\n999999,1999999999,Existing Hospital\r\n")
     npi_out.write_bytes(npi_before)
     owners_out.write_text(DATASET)
-    ns = runpy.run_path(str(SCRIPTS / "owners.py"), run_name="loaded_for_test")
+    bodies = {CATALOG: json.dumps(CATALOG_JSON), ENROLLMENT_URL: ENROLLMENT_CSV, OWNERS_URL: OWNERS_CSV}
+    ns = load(monkeypatch, "owners.py", owners_out, lambda session, url, **kw: response(bodies[url]))
     ns["main"].__globals__["NPI_OUT"] = npi_out
-    ns["main"].__globals__["OUT"] = owners_out
     with pytest.raises(SystemExit, match=rf"{guarded}\.csv: this run found 1 rows but the committed file has 100\."):
         ns["main"]()
     assert npi_out.read_bytes() == npi_before
@@ -190,9 +146,12 @@ def test_owners_keeps_both_files_when_one_result_shrinks(monkeypatch, tmp_path, 
 
 
 def test_care_compare_ccns_keeps_the_file_when_only_one_hospital_matches(monkeypatch, existing):
-    monkeypatch.setattr(requests, "Session", CareCompareSession)
-    ns = runpy.run_path(str(SCRIPTS / "care_compare_ccns.py"), run_name="loaded_for_test")
-    ns["main"].__globals__["OUT"] = existing
+    def get(session, url, **kwargs):
+        if url == META:
+            return response(json.dumps(META_ITEMS))
+        return response("facility id\n" + ("000001\n" if url.endswith("/hospital.csv") else ""))
+
+    ns = load(monkeypatch, "care_compare_ccns.py", existing, get)
     with pytest.raises(SystemExit, match=r"dataset\.csv: this run found 1 rows but the committed file has 100\."):
         ns["main"]()
     assert existing.read_text() == DATASET
