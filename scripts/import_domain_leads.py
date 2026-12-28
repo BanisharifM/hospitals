@@ -41,6 +41,10 @@ from hpthub.guard import check_not_smaller  # noqa: E402
 from hpthub.registry import REG_DIR, candidate_hosts, base_domain  # noqa: E402
 
 
+def _domains(*urls: str) -> list[str]:
+    return list(dict.fromkeys(base_domain(host) for host in candidate_hosts(*urls)))
+
+
 def tpafs(path: str) -> dict[str, str]:
     out: dict[str, list[str]] = {}
     with open(path, newline="", encoding="utf-8") as f:
@@ -48,15 +52,10 @@ def tpafs(path: str) -> dict[str, str]:
             ccn = (r.get("ccn") or "").strip().zfill(6)
             if ccn == "000000":
                 continue
-            hosts = candidate_hosts(r.get("machine_readable_page", ""), r.get("machine_readable_url", ""))
-            doms = []
-            for h in hosts:
-                b = base_domain(h)
-                if b not in doms:
-                    doms.append(b)
-            if doms:
-                out.setdefault(ccn, [])
-                out[ccn] += [d for d in doms if d not in out[ccn]]
+            for d in _domains(r.get("machine_readable_page", ""), r.get("machine_readable_url", "")):
+                lst = out.setdefault(ccn, [])
+                if d not in lst:
+                    lst.append(d)
     return {k: " ".join(v[:3]) for k, v in out.items()}
 
 
@@ -68,8 +67,7 @@ def sutton(path: str) -> dict[str, str]:
             ccn = str(r.get("ccn") or "").strip().zfill(6)
             if ccn == "000000":
                 continue
-            for h in candidate_hosts(r.get("transparency_page", ""), r.get("file_url", "")):
-                b = base_domain(h)
+            for b in _domains(r.get("transparency_page", ""), r.get("file_url", "")):
                 lst = out.setdefault(ccn, [])
                 if b not in lst:
                     lst.append(b)
@@ -95,6 +93,24 @@ def _norm_city(s: str) -> str:
     return " ".join(s.replace(",", " ").split())
 
 
+def _winner(scores, best) -> tuple[float, str] | None:
+    scored = sorted(scores, reverse=True)
+    top, ccn = scored[0]
+    if top < 0.75 or (len(scored) > 1 and scored[1][0] >= top - 0.05):
+        return None
+    if ccn in best and top <= best[ccn][0]:
+        return None
+    return top, ccn
+
+
+def _write_evidence(out: Path, rows: list[dict]) -> None:
+    check_not_smaller(out, len(rows))
+    with out.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["ccn"])
+        w.writeheader()
+        w.writerows(rows)
+
+
 def match_wikidata(items, cms, name_score) -> dict[str, tuple[float, dict, list[str]]]:
     """CCN -> (name score, Wikidata item, domains) for each confident, unambiguous match.
 
@@ -115,11 +131,7 @@ def match_wikidata(items, cms, name_score) -> dict[str, tuple[float, dict, list[
     for it in items:
         if not it["label"] or it["label"] == it["qid"]:
             continue
-        doms = []
-        for h in candidate_hosts(*it["sites"]):
-            d = base_domain(h)
-            if d not in doms:
-                doms.append(d)
+        doms = _domains(*it["sites"])
         if not doms:
             continue
         cands = [by_zip[z] for z in it["zips"] if z in by_zip]
@@ -130,12 +142,9 @@ def match_wikidata(items, cms, name_score) -> dict[str, tuple[float, dict, list[
         if not cands:
             continue
         pool = pd.concat(cands).drop_duplicates("ccn")
-        scored = sorted(((name_score(it["label"], n), c) for c, n in zip(pool["ccn"], pool["name"])), reverse=True)
-        top, ccn = scored[0]
-        # confident and unambiguous within the same city/ZIP
-        if top < 0.75 or (len(scored) > 1 and scored[1][0] >= top - 0.05):
-            continue
-        if ccn not in best or top > best[ccn][0]:
+        winner = _winner(((name_score(it["label"], n), c) for c, n in zip(pool["ccn"], pool["name"])), best)
+        if winner:
+            top, ccn = winner
             best[ccn] = (top, it, doms)
     return best
 
@@ -173,11 +182,7 @@ def wikidata(_path: str = "") -> dict[str, str]:
              "official_website": " ".join(it["sites"]), "match_score": round(s, 3)}
             for c, (s, it, _) in sorted(best.items())]
     out = REG_DIR / "wikidata_hospitals.csv"
-    check_not_smaller(out, len(rows))
-    with out.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["ccn"])
-        w.writeheader()
-        w.writerows(rows)
+    _write_evidence(out, rows)
     print(f"{len(rows)} CMS hospitals matched to Wikidata -> {out}")
     return {c: " ".join(d[:3]) for c, (_, _, d) in best.items()}
 
@@ -257,11 +262,7 @@ def osm(_path: str = "") -> dict[str, str]:
             continue
         lat, lon = (e.get("lat"), e.get("lon")) if "lat" in e else (e.get("center", {}).get("lat"), e.get("center", {}).get("lon"))
         site = t.get("website") or t.get("contact:website") or ""
-        doms = []
-        for h in candidate_hosts(site if "://" in site else "https://" + site):
-            d = base_domain(h)
-            if d not in doms:
-                doms.append(d)
+        doms = _domains(site if "://" in site else "https://" + site)
         if not doms:
             continue
         pool = {}
@@ -273,22 +274,17 @@ def osm(_path: str = "") -> dict[str, str]:
             pool[c] = n
         if not pool:
             continue
-        scored = sorted(((max(name_score(x, n) for x in names), c) for c, n in pool.items()), reverse=True)
-        top, ccn = scored[0]
-        if top < 0.75 or (len(scored) > 1 and scored[1][0] >= top - 0.05):
+        winner = _winner(((max(name_score(x, n) for x in names), c) for c, n in pool.items()), best)
+        if not winner:
             continue
+        top, ccn = winner
         it = {"osm": f"{e['type']}/{e['id']}", "name": names[0], "site": site}
-        if ccn not in best or top > best[ccn][0]:
-            best[ccn] = (top, it, doms)
+        best[ccn] = (top, it, doms)
     rows = [{"ccn": c, "osm_id": it["osm"], "osm_name": it["name"],
              "osm_url": f"https://www.openstreetmap.org/{it['osm']}", "website": it["site"],
              "match_score": round(s, 3)} for c, (s, it, _) in sorted(best.items())]
     out = REG_DIR / "osm_hospitals.csv"
-    check_not_smaller(out, len(rows))
-    with out.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["ccn"])
-        w.writeheader()
-        w.writerows(rows)
+    _write_evidence(out, rows)
     print(f"{len(rows)} CMS hospitals matched to OpenStreetMap -> {out}")
     return {c: " ".join(d[:3]) for c, (_, _, d) in best.items()}
 
