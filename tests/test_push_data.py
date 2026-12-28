@@ -8,13 +8,38 @@ from pathlib import Path
 
 import pytest
 
+from workflow_runs import single_run, workflow_commands
+
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "push_discovery.sh"
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 
 
+def chooses_theirs(text):
+    for _, words, _ in workflow_commands(text):
+        if words[0] != "git":
+            continue
+        for i, arg in enumerate(words[2:], 2):
+            if arg in ("-Xtheirs", "--strategy-option=theirs"):
+                return True
+            if arg in ("-X", "--strategy-option") and words[i + 1:i + 2] == ["theirs"]:
+                return True
+    return False
+
+
 def test_no_workflow_resolves_a_rebase_conflict_in_favour_of_the_bot():
-    assert [w.name for w in WORKFLOWS if "-X theirs" in w.read_text() or "-Xtheirs" in w.read_text()] == []
+    assert [w.name for w in WORKFLOWS if chooses_theirs(w.read_text())] == []
+
+
+@pytest.mark.parametrize("command,bad", [
+    ("git pull --rebase -Xtheirs", True), ("git rebase -X theirs", True),
+    ("git pull --rebase --strategy-option=theirs", True),
+    ("git pull --rebase --strategy-option \\\n theirs", True),
+    ("git -c rebase.autoStash=true pull --rebase --strategy-option theirs", True),
+    ("git rebase --strategy-option=ours", False), ("# git pull -X theirs", False),
+])
+def test_strategy_options(command, bad):
+    assert chooses_theirs(single_run(command)) is bad
 
 
 def test_every_data_push_goes_through_one_of_the_two_scripts():
