@@ -6,6 +6,7 @@ set -euo pipefail
 rm -rf _site
 mkdir -p _site
 if git fetch -q --depth=1 origin prod:refs/remotes/origin/prod 2>/dev/null; then
+  rm -rf _prod
   git worktree add -q --force --detach _prod origin/prod
   trap 'git worktree remove --force _prod' EXIT
   PROD=_prod

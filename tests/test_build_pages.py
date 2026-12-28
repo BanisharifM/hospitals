@@ -6,8 +6,8 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/build_pages.sh"
 
 
-@pytest.mark.parametrize("exit_code", [0, 23])
-def test_build_recovers_only_its_own_missing_worktree(tmp_path, exit_code):
+@pytest.mark.parametrize("leftover,exit_code", [("missing", 0), ("missing", 23), ("present", 0), ("unregistered", 0)])
+def test_build_recovers_only_its_own_worktree(tmp_path, leftover, exit_code):
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=tmp_path, text=True)
 
@@ -21,8 +21,13 @@ def test_build_recovers_only_its_own_missing_worktree(tmp_path, exit_code):
     git("branch", "prod")
     git("remote", "add", "origin", ".")
     for name in ("_prod", "other"):
+        if name == "_prod" and leftover == "unregistered":
+            (tmp_path / name).mkdir()
+            (tmp_path / name / "stale").touch()
+            continue
         git("worktree", "add", "-q", "--detach", name)
-        (tmp_path / name).rename(tmp_path / (name + ".missing"))
+        if name == "other" or leftover == "missing":
+            (tmp_path / name).rename(tmp_path / (name + ".missing"))
     result = subprocess.run(["bash", str(SCRIPT)], cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode == exit_code, result.stderr
     registered = git("worktree", "list", "--porcelain")
