@@ -193,6 +193,41 @@ def test_a_conflict_in_a_file_that_a_person_edits_stops_the_push_with_an_error(w
     assert git(bot, "status", "--short", "--untracked-files=no") == ""  # and the rebase was aborted, not left half done
 
 
+def test_two_conflicting_commits_are_resolved_before_rebuilding(world):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    write(bot, "data.json", "second build\n")
+    git(bot, "commit", "-qam", "second build")
+    write(person, "data.json", "another build\n")
+    git(person, "commit", "-qam", "another build")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    result = push(bot, shim)
+    assert result.returncode == 0, result.stderr
+    assert git(remote, "show", "main:data.json") == "built from: 1,Bot name;|old;"
+
+
+@pytest.mark.parametrize(("command", "path"), [
+    ("checkout", "data.json"), ("checkout", "data/registry/hospitals.csv"), ("add", "data.json"),
+])
+def test_failed_conflict_resolution_aborts_rebase(world, command, path):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    original = git(bot, "rev-parse", "HEAD")
+    write(person, path, "person edit\n")
+    git(person, "commit", "-qam", "person edit")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    real_git = shutil.which("git")
+    assert real_git is not None, "git is required for repository tests"
+    wrapper = shim / "git"
+    wrapper.write_text(f'#!/bin/sh\n[ "$1" != "{command}" ] || exit 2\nexec "{real_git}" "$@"\n')
+    wrapper.chmod(0o755)
+    assert push(bot, shim).returncode != 0
+    assert git(remote, "rev-parse", "main") == git(person, "rev-parse", "HEAD")
+    assert git(bot, "symbolic-ref", "--short", "HEAD") == "main"
+    assert git(bot, "rev-parse", "HEAD") == original
+    assert git(bot, "status", "--short") == ""
+
+
 def test_a_person_s_change_to_the_run_s_own_tables_loses_to_the_run(world):
     remote, bot, person, shim = world
     bot_run(bot)

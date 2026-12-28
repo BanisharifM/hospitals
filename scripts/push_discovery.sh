@@ -17,18 +17,20 @@ rebase_in_progress() {
 
 resolve_conflicts() {
   while rebase_in_progress; do
-    for f in $(git diff --name-only --diff-filter=U); do
-      case " $GENERATED " in *" $f "*) git checkout --ours -- "$f" ;; *)  # --ours is the new main while rebasing
-        case " $RUN_OWNED " in *" $f "*) git checkout --theirs -- "$f" ;; *)
+    conflicts=$(git diff --name-only --diff-filter=U) || return 1
+    [ -n "$conflicts" ] || return 1
+    while IFS= read -r f; do
+      case " $GENERATED " in *" $f "*) git checkout --ours -- "$f" || return 1 ;; *)  # --ours is the new main while rebasing
+        case " $RUN_OWNED " in *" $f "*) git checkout --theirs -- "$f" || return 1 ;; *)
           echo "conflict in $f: it needs a person to settle it" >&2
-          git rebase --abort
           return 1 ;;
         esac ;;
       esac
-      git add -- "$f"
-    done
-    GIT_EDITOR=true git rebase --continue || return 1
+      git add -- "$f" || return 1
+    done <<< "$conflicts"
+    GIT_EDITOR=true git rebase --continue && return 0
   done
+  return 1
 }
 
 for i in 1 2 3 4; do
@@ -37,7 +39,7 @@ for i in 1 2 3 4; do
   elif ! rebase_in_progress; then
     :  # the pull failed for another reason (network, remote): nothing to resolve, try again
   else
-    resolve_conflicts || exit 1
+    resolve_conflicts || { git rebase --abort; exit 1; }
     python -m hpthub site || exit 1
     git add -- $GENERATED || exit 1
     git diff --cached --quiet
