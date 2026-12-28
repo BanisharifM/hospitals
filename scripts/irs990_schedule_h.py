@@ -95,7 +95,11 @@ def main(years: list[str]) -> None:
                         data = z.read(name)
                         if b"HospitalFacilitiesGrp" not in data:
                             continue
-                        root = ET.fromstring(data)
+                        try:
+                            root = ET.fromstring(data)
+                        except ET.ParseError as error:
+                            print(f"  {batch}: skipping {name}: {error}", file=sys.stderr)
+                            continue
                         filer_element = root.find(f".//{namespace(root)}Filer")
                         if filer_element is None:
                             continue

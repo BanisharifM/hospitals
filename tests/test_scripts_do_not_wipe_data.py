@@ -185,3 +185,29 @@ def test_facilities_selects_irs_elements_with_attributes(prefix, namespace):
            f'<{prefix}HospitalFacilitiesGrp id="x"><{prefix}BusinessName><{prefix}BusinessNameLine1Txt>'
            f'Alpha</{prefix}BusinessNameLine1Txt></{prefix}BusinessName></{prefix}HospitalFacilitiesGrp></{prefix}Return>')
     assert [r["facility_name"] for r in facilities(xml)] == ["Alpha"]
+
+
+def test_irs_batch_skips_bad_xml_and_keeps_next_return(monkeypatch, tmp_path, capsys):
+    from io import BytesIO
+    from zipfile import ZipFile
+    from requests import Response
+    from scripts import irs990_schedule_h as irs
+
+    archive = BytesIO()
+    with ZipFile(archive, "w") as batch:
+        batch.writestr("1_return.xml", b"<Return><HospitalFacilitiesGrp>")
+        batch.writestr("2_return.xml", b"<Return><Filer><EIN>123456789</EIN></Filer><HospitalFacilitiesGrp/></Return>")
+
+    def get(self, url, **kwargs):
+        response = Response()
+        response.status_code = 200
+        response._content = (archive.getvalue() if url.endswith(".zip") else
+                             b"RETURN_TYPE,XML_BATCH_ID,OBJECT_ID\n990,b,1\n990,b,2\n")
+        response._content_consumed = True
+        return response
+
+    monkeypatch.setattr(irs.requests.Session, "get", get)
+    monkeypatch.setattr(irs, "OUT", tmp_path / "out.csv")
+    irs.main(["2025"])
+    assert "12-3456789" in irs.OUT.read_text()
+    assert "1_return.xml" in capsys.readouterr().err
