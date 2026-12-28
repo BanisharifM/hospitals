@@ -179,6 +179,8 @@ def test_care_compare_ccns_keeps_the_file_when_every_profile_is_empty(monkeypatc
 
 @pytest.mark.parametrize("distributions, csv_text, missing", [
     ([], "", "CSV distribution"),
+    (None, "", "CSV distribution"),
+    ([{"downloadURL": None}], "", "CSV distribution"),
     (META_ITEMS[0]["distribution"], "name,zip\n", "CCN column"),
     (META_ITEMS[0]["distribution"], "", "CCN column"),
 ])

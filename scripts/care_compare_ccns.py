@@ -41,8 +41,8 @@ def main() -> None:
         if not ds:
             near = [t for t in by_title if title.split(" - ")[0].lower() in t.lower()]
             sys.exit(f"dataset not found: {title!r}; similar: {near}")
-        url = next((d["downloadURL"] for d in ds.get("distribution", [])
-                    if d.get("downloadURL", "").endswith(".csv")), None)
+        url = next((d["downloadURL"] for d in (ds.get("distribution") or [])
+                    if (d.get("downloadURL") or "").endswith(".csv")), None)
         if url is None:
             sys.exit(f"Care Compare dataset {title!r}: missing CSV distribution")
         r = s.get(url, timeout=300)
