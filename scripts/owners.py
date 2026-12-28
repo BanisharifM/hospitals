@@ -101,11 +101,30 @@ def main() -> None:
     cat = s.get(CATALOG, timeout=300).json()
     enr = rows(s, latest_csv(s, cat, "Hospital Enrollments"))
     own = rows(s, latest_csv(s, cat, "Hospital All Owners"))
+    with (ROOT / "data" / "registry" / "hospitals.csv").open(newline="", encoding="utf-8-sig") as f:
+        names = {r["ccn"]: (norm(r["name"]), norm(r["pos_name"])) for r in csv.DictReader(f)}
     npis = {}  # (ccn, npi) -> enrolled organization name
+    ccn_of: dict[str, set[str]] = {}
     for r in enr:
-        ccn, npi = col(r, "CCN", "PROVIDER CCN"), col(r, "NPI")
-        if ccn and re.fullmatch(r"[12]\d{9}", npi):
-            npis[(ccn.zfill(6), npi)] = col(r, "ORGANIZATION NAME")
+        ccn = col(r, "CCN", "PROVIDER CCN")
+        if not ccn:
+            continue
+        name = col(r, "ORGANIZATION NAME")
+        if len(ccn) > 6:
+            prefix, suffix = ccn[:6], ccn[6:]
+            enrolled = norm(name)
+            if (prefix[2].isalpha() or not re.fullmatch(r"[A-Z]|[0-9]{2,3}", suffix)
+                    or not enrolled or enrolled not in names.get(prefix, ())):
+                print(f"Skipping suffixed CCN {ccn}: {name}")
+                continue
+            ccn = prefix
+        ccn = ccn.zfill(6)
+        npi = col(r, "NPI")
+        if re.fullmatch(r"[12]\d{9}", npi):
+            npis[(ccn, npi)] = name
+        eid = col(r, "ENROLLMENT ID")
+        if eid:
+            ccn_of.setdefault(eid, set()).add(ccn)
     check_not_smaller(NPI_OUT, len(npis))
     with NPI_OUT.open("w", newline="") as f:
         w = csv.writer(f)
@@ -113,12 +132,6 @@ def main() -> None:
         for (c, n), name in sorted(npis.items()):
             w.writerow([c, n, name])
     print(f"{len(npis)} CCN-NPI pairs for {len({c for c, _ in npis})} CCNs -> {NPI_OUT}")
-    ccn_of: dict[str, set[str]] = {}
-    for r in enr:
-        ccn = col(r, "CCN", "PROVIDER CCN")
-        eid = col(r, "ENROLLMENT ID")
-        if ccn and eid:
-            ccn_of.setdefault(eid, set()).add(ccn.zfill(6))
     out = []
     for r in own:
         if col(r, "TYPE - OWNER") != "O":
