@@ -27,6 +27,8 @@ def test_no_commit_step_swallows_failure():
     ("# git commit || exit 0", False),
     ("git commit -m change || \\\ntrue", True),
     ("git diff --cached --quiet || git commit || exit 0", True),
+    ("git commit -m fix#1 || true", True),
+    ('git commit -m "line 1\nline 2" || true', True),
     ("git commit || :", True),
     ("git commit ||\n echo skipped", True),
     ("git commit; git diff || true", False),

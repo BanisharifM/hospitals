@@ -36,6 +36,7 @@ def test_no_workflow_resolves_a_rebase_conflict_in_favour_of_the_bot():
     ("git pull --rebase --strategy-option=theirs", True),
     ("git pull --rebase --strategy-option \\\n theirs", True),
     ("git -c rebase.autoStash=true pull --rebase --strategy-option theirs", True),
+    ("echo a#b; git pull -Xtheirs", True),
     ("git rebase --strategy-option=ours", False), ("# git pull -X theirs", False),
 ])
 def test_strategy_options(command, bad):

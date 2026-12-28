@@ -58,23 +58,69 @@ def job_steps(text):
         yield [read_step(header, body) for header, body in blocks(section(job, "steps"))]
 
 
+# Keep a shell word intact across quotes and newlines. A comment can start only
+# at a token boundary, not in the unquoted part of a word such as fix#1.
+TOKEN = re.compile(
+    r"[ \t\r]+|\#[^\n]*|\n|&&|\|\||[;&|]|\(\)|[()]|<<<|<<-?|[<>]|"
+    r'''(?:[^\s;&|()<>"'\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+''',
+    re.S,
+)
+
+
+def shell_tokens(run):
+    pos = 0
+    heredocs = []
+    redirect = None
+    while pos < len(run):
+        match = TOKEN.match(run, pos)
+        if not match:
+            raise ValueError(f"Unsupported shell token at {run[pos:pos + 30]!r}")
+        token = match[0]
+        pos = match.end()
+        if token == "\n":
+            for delimiter, strip_tabs in heredocs:
+                while pos < len(run):
+                    end = run.find("\n", pos)
+                    end = len(run) if end < 0 else end
+                    line = run[pos:end]
+                    pos = end + 1
+                    if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+                        break
+                else:
+                    raise ValueError(f"Unterminated heredoc: {delimiter}")
+            heredocs.clear()
+        elif token.isspace() or token.startswith("#"):
+            continue
+        elif redirect:
+            heredocs.append((shlex.split(token)[0], redirect == "<<-"))
+            redirect = None
+        elif token in ("<<", "<<-"):
+            redirect = token
+        yield token
+
+
 def commands(run):
-    """Yield the simple commands in the workflow's shell lists, with their adjacent operators."""
-    run = re.sub(r"(&&|\|\|)[ \t]*\n", r"\1 ", run.replace("\\\n", ""))
-    for line in run.splitlines():
-        lexer = shlex.shlex(line, posix=True, punctuation_chars="|&;")
-        lexer.whitespace_split = True
-        words = []
-        before = None
-        for token in lexer:
-            if token in ("&&", "||", ";", "|"):
-                if words:
-                    yield before, words, token
-                before, words = token, []
-            else:
-                words.append(token)
-        if words:
-            yield before, words, None
+    """Yield simple commands and group boundaries with their adjacent operators."""
+    words = []
+    before = None
+    for token in shell_tokens(run.replace("\\\n", "")):
+        if token in ("&&", "||", ";", "|", "&", "\n"):
+            if token == "\n" and not words and before in ("&&", "||", "|"):
+                continue
+            after = None if token == "\n" else token
+            if words:
+                yield before, words, after
+            before, words = after, []
+        elif token in ("(", ")", "{", "}"):
+            if words:
+                yield before, words, None
+                before, words = None, []
+            yield before, [token], None
+            before = None
+        else:
+            words.extend(shlex.split(token))
+    if words:
+        yield before, words, None
 
 
 def workflow_commands(text):
