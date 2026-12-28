@@ -15,12 +15,12 @@ from hpthub import hpttxt, site
 ROOT = Path(__file__).resolve().parent.parent
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
-URL = re.compile(r"""(https?://[^/\s?#,"'<>]+)(/[^\s?#,"'<>)]*)?([?#][^\s,"'<>)]*)?""", re.I)
+URL = re.compile(r"""(https?://[^/\s?#,"'<>]+)(/[^\s?#,"'<>)\]|]*)?([?#][^\s,"'<>)\]|]*)?""", re.I)
 YEAR_SUFFIX = re.compile(r"@\d{4}\.(?:csv|json|zip|xlsx?|xml|txt|gz)$", re.I)
 
 
 def contains_mailbox(text):
-    if "@" not in unquote(unquote(text)):
+    if "@" not in text and ("%" not in text or not re.search(r"%(?:25)?(?:4|%34)(?:0|%30)", text)):
         return False
 
     def allow_year_filename(m):
@@ -239,3 +239,15 @@ def test_publication_scan_reports_only_paths(tmp_path, monkeypatch, content, fla
         assert "@" not in str(exc.value)
     else:
         test_no_email_address_is_in_any_published_data_file()
+
+
+def test_markdown_boundaries_end_a_year_filename():
+    url = "https://example.org/files/west-mercy@2024.csv"
+    assert not contains_mailbox(f"[{url}]({url})")
+    assert not contains_mailbox(f"|{url}|next|")
+    assert contains_mailbox(f"|{url}|user@example.org|")
+
+
+def test_plain_publication_text_needs_no_url_decoding(monkeypatch):
+    monkeypatch.setitem(globals(), "unquote", lambda _: pytest.fail("unexpected decoding"))
+    assert not contains_mailbox("example.org/file.csv")
