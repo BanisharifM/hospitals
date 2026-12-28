@@ -58,7 +58,7 @@ function renderKpis(totals, generated) {
   $("#kpis").innerHTML = `
     <div class="kpi"><dt>Hospitals tracked</dt><dd>${fmt(n.total)}</dd><small>Active in the CMS Provider of Services</small></div>
     <div class="kpi"><dt>Covered by the rule</dt><dd>${fmt(n.covered)}</dd><small>${fmt(n.exempt)} exempt (federal, tribal) · ${fmt(n.mayBeExempt)} possibly exempt, not counted</small></div>
-    <div class="kpi"><dt><i class="dot ok"></i>Compliant</dt><dd>${share("pass").toFixed(1)}%</dd>
+    <div class="kpi"><dt><i class="dot ok"></i>Compliant</dt><dd>${n.covered ? `${share("pass").toFixed(1)}%` : "Not applicable"}</dd>
       <div class="bar" role="img" aria-label="${fmt(n.pass)} compliant, ${fmt(n.amber)} not machine readable, ${fmt(n.fail)} not compliant"><i style="width:${share("pass")}%;background:var(--ok)"></i><i style="width:${share("amber")}%;background:var(--warn)"></i><i style="width:${share("fail")}%;background:var(--bad)"></i></div></div>
     <div class="kpi"><dt>Price files listed</dt><dd>${fmt(totals.price_files)}</dd><small>${totals.total_gb ? `${fmt(Math.round(totals.total_gb))} GB estimated` : "Distinct links"}${totals.broken_links != null ? ` · ${fmt(totals.broken_links)} broken links excluded from estimate` : ""}</small></div>
     <div class="kpi" title="Estimated from file sizes, assuming about 220 bytes per negotiated price in CSV, 300 in JSON and 22 in zipped files. Range: ${compact(totals.est_prices_low)} to ${compact(totals.est_prices_high)}."><dt>Negotiated prices</dt><dd>~${compact(totals.est_prices)}</dd><small>Estimate from file sizes · <a href="about.html#estimate">how</a></small></div>`;
@@ -83,11 +83,11 @@ function renderSummary() {
     const s = summary.states[sel];
     const rank = ranked.includes(s) ? `#${ranked.indexOf(s) + 1} of ${ranked.length}` : "Not ranked";
     $("#summary").innerHTML = `<div><span class="eyebrow">Selected · ${rank}</span><div class="sel-name">${esc(s.name)}</div></div>
-      <div class="sel-pct">${Math.round(s.pct * 100)}%<small>of ${fmt(s.covered)} covered hospitals compliant</small></div>${stackBar(s)}${breakdown(s)}
+      <div class="sel-pct">${s.covered ? `${Math.round(s.pct * 100)}%<small>of ${fmt(s.covered)} covered hospitals compliant</small>` : "Not applicable<small>No covered hospitals</small>"}</div>${stackBar(s)}${breakdown(s)}
       <div class="sum-actions"><a class="btn primary sm" href="#catalog">Show hospitals</a><button type="button" class="btn sm" data-clear-state>Clear selection</button></div>`;
   } else {
     const n = summary.nation;
-    $("#summary").innerHTML = `<div><span class="eyebrow">United States</span><div class="sel-pct top-gap">${Math.round(n.pct * 1000) / 10}%<small>compliant</small></div></div>${stackBar(n)}${breakdown(n)}
+    $("#summary").innerHTML = `<div><span class="eyebrow">United States</span><div class="sel-pct top-gap">${n.covered ? `${Math.round(n.pct * 1000) / 10}%<small>compliant</small>` : "Not applicable"}</div></div>${stackBar(n)}${breakdown(n)}
       <div class="rank-wrap">${rankList(ranked)}</div>`;
   }
 }

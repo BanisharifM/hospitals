@@ -78,7 +78,7 @@ export function buildHospitals(data) {
   }
   return [...byCcn.values()].map(({ base: r, files }, id) => {
     const status = statusOf(r);
-    const listed = files.map((f) => f.locations[0]).find((n) => n && !ADDRESS_LIKE.test(n)) || "";
+    const listed = files.flatMap((f) => f.locations).find((n) => !ADDRESS_LIKE.test(n)) || "";
     const eins = [...new Set((files.length ? files.map((f) => f.raw) : [r]).map((x) => x.ein).filter(Boolean))];
     const confidences = files.map((f) => f.confidence).filter((n) => n > 0);
     const confidence = confidences.length ? Math.max(...confidences) : +r.confidence || 0;
@@ -139,7 +139,7 @@ export function einLink(ein, h, { exempt, fac }) {
 const emptyCounts = () => ({ total: 0, pass: 0, amber: 0, fail: 0, exempt: 0, mayBeExempt: 0 });
 const withShare = (c) => {
   const covered = c.total - c.exempt - c.mayBeExempt;
-  return { ...c, covered, pct: covered ? c.pass / covered : 0 };
+  return { ...c, covered, pct: covered ? c.pass / covered : null };
 };
 
 // Counts for the nation and for each state. Exempt and possibly exempt hospitals are counted but are not part of the share.

@@ -43,8 +43,8 @@ test("a link that is not a web address is kept as text and never becomes a link"
 test("the name in the hospital's file skips values that look like street addresses", () => {
   const [a] = build([row({ mrf_url: "https://a.org/x.csv", location_name: "123 Main Street" })]);
   assert.equal(a.fileName, "");
-  const [b] = build([row({ mrf_url: "https://a.org/x.csv", location_name: "OAKS HOSPITAL; ANNEX" })]);
-  assert.equal(b.fileName, "Oaks Hospital");
+  const [b] = build([row({ mrf_url: "https://a.org/x.csv", location_name: "123 Main St; Valley Hospital; Annex" })]);
+  assert.equal(b.fileName, "Valley Hospital");
 });
 
 test("confidence is the highest across files, and search covers names, ids and locations", () => {
@@ -71,7 +71,7 @@ test("summarize counts every status and keeps exempt hospitals out of the share"
   assert.equal(nation.pct, 0.5);
   assert.equal(states.IL.pct, 0.5);
   assert.equal(states.PR.covered, 0);
-  assert.equal(states.PR.pct, 0);
+  assert.equal(states.PR.pct, null);
   assert.equal(states.PR.name, "Puerto Rico");
 });
 

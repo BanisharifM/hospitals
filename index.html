@@ -65,7 +65,7 @@
         <div class="map-head">
           <div>
             <h2 id="map-title">Compliant hospitals by state</h2>
-            <p>Share of hospitals in each state whose cms-hpt.txt lists them. The number is the percent compliant. Hover for counts, and select a state to filter the table.</p>
+            <p>Choose a metric to see the compliance rate or hospital count in each state. Hover for counts, and select a state to filter the table.</p>
           </div>
           <div class="seg" role="group" aria-label="Map shows" id="metric">
             <button type="button" aria-pressed="true" data-m="pct">% compliant</button>
@@ -74,7 +74,7 @@
         </div>
         <label class="field state-pick"><span>Jump to state</span><select class="select" id="state-pick"></select></label>
         <div class="map-box" id="map-box">
-          <svg id="map" viewBox="0 0 1040 610" role="group" aria-label="Map of US states, shaded by share of compliant hospitals"></svg>
+          <svg id="map" viewBox="0 0 1040 610" role="group" aria-label="Map of US states shaded by the selected metric"></svg>
           <div class="tip" id="tip" aria-hidden="true"></div>
         </div>
         <div class="legend" id="legend"></div>

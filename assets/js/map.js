@@ -9,13 +9,18 @@ const LABEL_NUDGE = { FL: [12, 8], LA: [-10, 0], MI: [12, 22], KY: [6, 3], ID: [
 const CALLOUT_X = 940;
 const CALLOUT_TOP = 140;
 const CALLOUT_STEP = 26;
-const BINS = { pct: [0.6, 0.7, 0.8, 0.9], count: [40, 80, 130, 200] };
+const BINS = { pct: [60, 70, 80, 90], count: [40, 80, 130, 200] };
 const BIN_NAMES = { pct: ["<60%", "60–70", "70–80", "80–90", "≥90%"], count: ["<40", "40–80", "80–130", "130–200", "≥200"] };
 const DARK_FILL_FROM_BIN = 3;
 
-const binOf = (metric, v) => BINS[metric].filter((edge) => v >= edge).length;
-const valueOf = (metric, s) => (metric === "pct" ? s.pct : s.total);
-const labelOf = (metric, s) => (metric === "pct" ? `${Math.round(s.pct * 100)}%` : String(s.total));
+const valueOf = (metric, s) => metric === "count" ? s.total : s.pct === null ? null : Math.round(s.pct * 100);
+const binOf = (metric, s) => {
+  const value = s && valueOf(metric, s);
+  return value == null ? -1 : BINS[metric].filter((edge) => value >= edge).length;
+};
+const fillOf = (bin) => bin < 0 ? "var(--m-none)" : `var(--m${bin})`;
+const labelOf = (metric, s) => metric === "count" ? String(s.total) : s.pct === null ? "Not applicable" : `${valueOf(metric, s)}%`;
+const accessibleName = (s) => `${s.name}: ${labelOf("pct", s)}${s.pct === null ? "" : " compliant"}, ${s.total} hospitals`;
 
 export function legendHtml(metric) {
   const scale = BIN_NAMES[metric].map((t, i) => `<span><i style="background:var(--m${i})"></i><em>${t}</em></span>`).join("");
@@ -24,7 +29,7 @@ export function legendHtml(metric) {
 }
 
 function tipHtml(s, selected) {
-  return `<h4>${esc(s.name)}</h4><div class="big">${Math.round(s.pct * 100)}% <span class="muted tip-unit">compliant</span></div>
+  return `<h4>${esc(s.name)}</h4><div class="big">${labelOf("pct", s)}${s.pct === null ? "" : ' <span class="muted tip-unit">compliant</span>'}</div>
     <dl><dt>Total hospitals</dt><dd>${fmt(s.total)}</dd><dt><i class="dot ok"></i>Compliant</dt><dd>${fmt(s.pass)}</dd><dt><i class="dot warn"></i>Not machine readable</dt><dd>${fmt(s.amber)}</dd>
     <dt><i class="dot bad"></i>Not compliant</dt><dd>${fmt(s.fail)}</dd><dt><i class="dot maybe"></i>Possibly exempt</dt><dd>${fmt(s.mayBeExempt)}</dd><dt><i class="dot exempt"></i>Exempt</dt><dd>${fmt(s.exempt)}</dd></dl>
     <div class="hint">${selected ? "Click to clear the filter" : "Click to filter the table"}</div>`;
@@ -79,25 +84,25 @@ export function createMap({ svg, box, tip, states, onSelect }) {
     current = { metric, stats, selected };
     for (const p of svg.querySelectorAll("path.st")) {
       const s = stats[p.dataset.st];
-      p.style.fill = s ? `var(--m${binOf(metric, valueOf(metric, s))})` : "var(--m-none)";
+      p.style.fill = fillOf(binOf(metric, s));
       p.classList.toggle("sel", p.dataset.st === selected);
       p.setAttribute("aria-pressed", String(p.dataset.st === selected));
-      p.setAttribute("aria-label", s ? `${s.name}: ${Math.round(s.pct * 100)}% compliant, ${s.total} hospitals` : p.dataset.st);
+      p.setAttribute("aria-label", s ? accessibleName(s) : p.dataset.st);
     }
     svg.querySelector(".st-outline").setAttribute("d", shapes[selected]?.d || "");
     for (const t of svg.querySelectorAll("[data-lbl]")) {
       const s = stats[t.dataset.lbl];
-      t.classList.toggle("hi", Boolean(s) && !OFF_SHAPE.has(t.dataset.lbl) && binOf(metric, valueOf(metric, s)) >= DARK_FILL_FROM_BIN);
+      t.classList.toggle("hi", Boolean(s) && !OFF_SHAPE.has(t.dataset.lbl) && binOf(metric, s) >= DARK_FILL_FROM_BIN);
       t.querySelector(".v").textContent = s ? labelOf(metric, s) : "";
     }
     for (const c of svg.querySelectorAll("g.callout")) {
       const s = stats[c.dataset.st];
       c.querySelector("text").textContent = s ? `${c.dataset.st} ${labelOf(metric, s)}` : c.dataset.st;
       const rect = c.querySelector("rect");
-      rect.style.fill = s ? `var(--m${binOf(metric, valueOf(metric, s))})` : "var(--m-none)";
+      rect.style.fill = fillOf(binOf(metric, s));
       rect.style.stroke = c.dataset.st === selected ? "var(--ink)" : "none";
       c.setAttribute("aria-pressed", String(c.dataset.st === selected));
-      c.setAttribute("aria-label", s ? `${s.name}: ${Math.round(s.pct * 100)}% compliant, ${s.total} hospitals` : c.dataset.st);
+      c.setAttribute("aria-label", s ? accessibleName(s) : c.dataset.st);
     }
     box.classList.toggle("has-sel", Boolean(selected));
   };
