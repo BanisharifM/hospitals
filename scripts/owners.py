@@ -57,11 +57,13 @@ def norm(s: str) -> str:
 
 
 def latest_csv(sess, cat, title: str) -> str:
-    want = set(title.lower().split())
+    def series(value):
+        stem = re.sub(r"\d{4}-\d\d-\d\d\s*$", "", value.lower())
+        return re.findall(r"[a-z0-9]+", stem)
     # CMS publishes each monthly release as its own catalog entry, "<title> : YYYY-MM-DD": newest first.
     for ds in sorted(cat["dataset"], key=lambda d: re.findall(r"\d{4}-\d\d-\d\d", d.get("title", "")) or [""],
                      reverse=True):
-        if want <= set(re.sub(r"[^a-z ]", " ", ds.get("title", "").lower()).split()):
+        if series(title) == series(ds.get("title", "")):
             d = [x for x in ds.get("distribution", []) if str(x.get("downloadURL", "")).endswith(".csv")]
             def when(x):  # date in the file name first (uploads can be re-dated), then temporal, modified
                 for v in (str(x.get("downloadURL", "")).rsplit("/", 1)[-1], x.get("temporal", ""),
@@ -90,8 +92,8 @@ def rows(sess, url: str) -> list[dict]:
 def col(row: dict, *names: str) -> str:
     for n in names:
         for k in row:
-            if k.strip().upper() == n:
-                return (row[k] or "").strip()
+            if k.strip().upper() == n and (value := (row[k] or "").strip()):
+                return value
     return ""
 
 

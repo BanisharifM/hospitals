@@ -175,3 +175,19 @@ def test_care_compare_ccns_keeps_the_file_when_every_profile_is_empty(monkeypatc
     with pytest.raises(SystemExit):
         ns["main"]()
     assert existing.read_text() == DATASET
+
+
+def test_owners_release_must_belong_to_series():
+    from scripts.owners import latest_csv
+    datasets = [dict(title=title, distribution=[dict(downloadURL=url)]) for title, url in [
+        ('Hospital All Owners Preliminary : 2026-01-01', 'other.csv'),
+        ('Hospital - All Owners : 2025-01-01', 'official.csv')]]
+    assert latest_csv(None, {'dataset': datasets}, 'Hospital All Owners') == 'official.csv'
+
+
+def test_first_populated_ccn_alias():
+    from scripts.owners import col
+    row = {'ccn ': ' ', 'Provider CCN': '001234'}
+    assert col(row, 'CCN', 'PROVIDER CCN') == '001234'
+    row['ccn '] = '009999'
+    assert col(row, 'CCN', 'PROVIDER CCN') == '009999'
