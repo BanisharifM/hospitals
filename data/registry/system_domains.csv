@@ -59,7 +59,7 @@ pattern,domains,system
 \bmunson\b,munsonhealthcare.org,Munson
 \bdetroit receiving\b|\bharper university\b|\bsinai-grace\b|\bdmc\b,dmc.org,DMC
 \badvocate\b(?!.*\bGA\b),advocatehealth.com,Advocate Health
-\baurora\b,aurorahealthcare.org,Aurora
+^(?=.* WI\Z).*\baurora\b,aurorahealthcare.org,Aurora
 \ballina\b|\babbott northwestern\b|\bmercy hospital\b.*\bMN\b,allinahealth.org,Allina
 \bhealthpartners\b|\bregions hospital\b|\bpark nicollet\b,healthpartners.com,HealthPartners
 \bnorthwestern\b,nm.org,Northwestern Medicine
@@ -107,7 +107,7 @@ pattern,domains,system
 \brochester general\b|\bunity hospital\b.*\bNY\b,rochesterregional.org,Rochester Regional
 \bcatholic health\b|\bsisters of charity\b|\bmercy hospital of buffalo\b|\bgood samaritan hospital medical center\b|\bst francis hospital - the heart center\b|\bst catherine of siena\b|\bst joseph'?s hospital\b.*\bNY\b,chsli.org chsbuffalo.org,Catholic Health
 \bsuny\b|\bupstate\b|\bstony brook\b|\bdownstate\b,stonybrookmedicine.edu upstate.edu downstate.edu,SUNY
-\bjohns hopkins\b|\bsibley\b|\bhoward county\b|\bsuburban hospital\b,hopkinsmedicine.org,Johns Hopkins
+^(?=.* (?:DC|FL|MD)\Z).*(?:\bjohns hopkins\b|\bsibley\b|\bhoward county\b|\bsuburban hospital\b),hopkinsmedicine.org,Johns Hopkins
 \buniversity of maryland\b|\bumd\b|\buniversity of md\b,umms.org,UMMS
 \bluminis\b,luminishealth.org,Luminis
 \btidalhealth\b,tidalhealth.org,TidalHealth
@@ -116,13 +116,13 @@ pattern,domains,system
 \bcarilion\b,carilionclinic.org,Carilion
 \bcjw\b|\bhenrico doctors\b|\blewisgale\b,hcavirginia.com hcahealthcare.com,HCA Virginia
 \briverside regional\b,riversideonline.com,Riverside Health
-\bvalley health\b|\bwinchester medical\b,valleyhealthlink.com,Valley Health
+^(?=.* (?:VA|WV)\Z).*(?:\bvalley health\b|\bwinchester medical\b),valleyhealthlink.com,Valley Health
 \bcentra\b,centrahealth.com,Centra
 \bmary washington\b,marywashingtonhealthcare.com,Mary Washington Healthcare
 \bwvu\b|\bwest virginia university\b|\bcamden clark\b|\bunited hospital center\b,wvumedicine.org,WVU Medicine
 \bcharleston area medical\b,camc.org vandaliahealth.org,CAMC
 \bmountain health\b|\bcabell huntington\b|\bst marys medical center\b.*\bWV\b,mountainhealthnetwork.org,Mountain Health
-\bnorton\b,nortonhealthcare.com,Norton Healthcare
+^(?=.* (?:IN|KY)\Z).*\bnorton\b,nortonhealthcare.com,Norton Healthcare
 \buofl\b|\buniversity of louisville\b,uoflhealth.org,UofL Health
 \bbaptist health\b.*\b(KY)\b|\bbaptist health (louisville|lexington|paducah|hardin|deaconess)\b,baptisthealth.com,Baptist Health KY
 \bbaptist health\b.*\b(AR)\b|\bbaptist health medical center-little rock\b|\bbaptist health - fort smith\b,baptist-health.com,Baptist Health AR
@@ -203,7 +203,7 @@ pattern,domains,system
 \bosf\b|\bsaint francis medical center\b.*\bIL\b|\bst\.? marys hospital\b.*\bIL\b,osfhealthcare.org,OSF
 \bhshs\b|\bst johns hospital\b.*\bIL\b|\bst vincent hospital\b.*\bWI\b|\bst\.? elizabeth\b.*\bIL\b,hshs.org,HSHS
 \bmemorial medical center\b.*\bIL\b,memorial.health,Memorial Health
-\brush\b,rush.edu,Rush
+^(?=.* IL\Z).*\brush\b,rush.edu,Rush
 \buniversity of chicago\b|\bingalls\b,uchicagomedicine.org,UChicago Medicine
 \bloyola\b|\bgottlieb\b,loyolamedicine.org,Loyola
 \bnorthshore\b|\bswedish hospital\b.*\bIL\b,northshore.org endeavorhealth.org,Endeavor Health
@@ -211,7 +211,7 @@ pattern,domains,system
 \bstroger\b,cookcountyhealth.org,Cook County Health
 \bsaint luke'?s\b.*\bMO\b|\bst lukes hospital of kansas city\b,saintlukeskc.org,Saint Luke's
 \buniversity of kansas\b,kansashealthsystem.com,University of Kansas Health System
-\bbarnes\b|\bmissouri baptist\b|\bchristian hospital\b|\bst lukes hospital\b.*\bMO\b,bjc.org,BJC
+^(?=.* (?:IL|MO)\Z).*(?:\bbarnes\b|\bmissouri baptist\b|\bchristian hospital\b|\bst lukes hospital\b.*\bMO\b),bjc.org,BJC
 \bcox medical\b,coxhealth.com,CoxHealth
 \buniversity of missouri\b,muhealth.org,MU Health
 \bmosaic\b,mymosaiclifecare.org,Mosaic
@@ -268,7 +268,7 @@ pattern,domains,system
 \butmb\b|\buniversity of texas medical branch\b,utmbhealth.com,UTMB
 \bsouthwestern\b,utswmed.org utsouthwestern.edu,UT Southwestern
 \buniversity health system\b.*\bTX\b,universityhealth.com,University Health
-\bmethodist hospital\b,sahealth.com,Methodist Healthcare San Antonio
+^(?=.* TX\Z).*\bmethodist hospital\b,sahealth.com,Methodist Healthcare San Antonio
 \btexas childrens\b,texaschildrens.org,Texas Children's
 \bchildrens medical ctr of dallas\b,childrens.com,Children's Health
 \bcook childrens\b,cookchildrens.org,Cook Children's
@@ -366,13 +366,13 @@ pattern,domains,system
 \beskenazi\b,eskenazihealth.edu,Eskenazi
 \bdeaconess hospital\b,deaconess.com,Deaconess
 \bmethodist hospitals inc\b,methodisthospitals.org,Methodist Hospitals
-\bmemorial hospital of south bend\b|\bbeacon\b,beaconhealthsystem.org,Beacon Health
+^(?=.* (?:IN|MI)\Z).*(?:\bmemorial hospital of south bend\b|\bbeacon\b),beaconhealthsystem.org,Beacon Health
 \blutheran hospital of indiana\b|\bunion hospital\b.*\bIN\b,lutheranhealth.net uhhg.org,Lutheran / Union
 \bowensboro\b,owensborohealth.org,Owensboro Health
 \buniversity of kentucky\b,ukhealthcare.uky.edu,UK HealthCare
 \bthe medical center \(bowling green\)\b,themedicalcenter.org,Med Center Health
 \bpikeville\b,pikevillehospital.org,Pikeville Medical Center
-\bking'?s daughters\b,kdmc.com uhhospitals.org,King's Daughters
+^(?=.* (?:KY|OH)\Z).*\bking'?s daughters\b,kdmc.com uhhospitals.org,King's Daughters
 \bhazard arh\b,arh.org,ARH
 \bsaint joseph hospital\b.*\bKY\b,chisaintjosephhealth.org commonspirit.org,CHI Saint Joseph
 \bhurley\b,hurleymc.com,Hurley
@@ -429,7 +429,7 @@ pattern,domains,system
 \btrident\b|\bgrand strand\b,hcahealthcare.com,HCA South Atlantic
 \bnortheast georgia\b,nghs.com,NGHS
 \bphoebe\b,phoebehealth.com,Phoebe
-\bgrady\b,gradyhealth.org,Grady
+^(?=.* GA\Z).*\bgrady\b,gradyhealth.org,Grady
 \bsavannah health services\b|\bmemorial health\b.*\bGA\b,memorialhealth.com,Memorial Health
 \bcandler\b|\bst\.? joseph'?s hospital of atlanta\b,sjchs.org emoryhealthcare.org,St. Joseph's/Candler
 \bsgmc\b,sgmc.org,SGMC Health
@@ -491,7 +491,7 @@ pattern,domains,system
 \brobert packer\b,guthrie.org,Guthrie
 \bwestmoreland\b,excelahealth.org,Excela
 \braleigh general\b,raleighgeneral.com lifepointhealth.net,LifePoint
-\bcommunity hospital of\b|\bauxilio mutuo\b|\bhospital espanol auxilio\b,auxiliomutuo.com,Auxilio Mutuo
+^(?=.* PR\Z).*(?:\bcommunity hospital of\b|\bauxilio mutuo\b|\bhospital espanol auxilio\b),auxiliomutuo.com,Auxilio Mutuo
 \bpavia\b,paviahealth.com,Pavia
 \bdamas\b,hospitaldamas.com,Damas
 \bmenonita\b,hospitalmenonita.com,Menonita

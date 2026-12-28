@@ -97,6 +97,19 @@ def test_chs_does_not_claim_miami_when_an_earlier_rule_changes():
             assert not pattern.search("North Shore Medical Center FL")
 
 
+def test_regional_scope_survives_a_system_rename(tmp_path, monkeypatch):
+    with (REG_DIR / "system_domains.csv").open(newline="") as f:
+        row = next(r for r in csv.DictReader(f) if r["system"] == "BJC")
+    row["system"] = "BJC HealthCare"
+    with (tmp_path / "system_domains.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=row.keys())
+        writer.writeheader()
+        writer.writerow(row)
+    monkeypatch.setattr("hpthub.registry.REG_DIR", tmp_path)
+    assert assigned_system("Barnes Jewish Hospital", "MO") == "BJC HealthCare"
+    assert not assigned_system("Barnes Kasson County Hospital", "PA")
+
+
 def test_unscoped_rules_with_broad_first_matches():
     multistate = {
         "AdventHealth", "Adventist Health", "Ascension", "Aspirus", "Atrium Health", "Avera",
