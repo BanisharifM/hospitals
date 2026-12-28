@@ -110,7 +110,7 @@ def catalog() -> pd.DataFrame:
     fins = reg["mrf_final_url"] if "mrf_final_url" in reg.columns else pd.Series("", index=reg.index)
     parsed = [ein_mod.from_parts(u, fn, fu) for u, fn, fu in zip(reg["mrf_url"], fns, fins)]
     # some hospitals put the EIN at the start of the location name ("26-1214372 NEA Baptist")
-    lead = reg["location_name"].str.extract(r"^\s*(\d{2})-?(\d{7})(?!\d)", expand=True).fillna("")
+    lead = reg["location_name"].str.extract(r"^\s*(\d{2})[-\u2010-\u2015]?(\d{7})(?!\d)", expand=True).fillna("")
     location_eins = [f"{a}-{b}" if ein_mod.ein_prefix_ok(a) else "" for a, b in zip(lead[0], lead[1])]
     reg["ein_source"] = ["price-file name" if e else "location name" if loc else "" for (e, _), loc in zip(parsed, location_eins)]
     reg["ein"] = [e or loc for (e, _), loc in zip(parsed, location_eins)]

@@ -17,8 +17,9 @@ def catalog_with_locations(monkeypatch, rows):
 
 
 def test_location_ein_requires_assigned_prefix(monkeypatch):
-    cat = catalog_with_locations(monkeypatch, [("1", "07-1234567 Pine", "", ""), ("2", "121234567 Oak", "", "")])
-    assert list(cat.ein) == ["", "12-1234567"]
+    cat = catalog_with_locations(monkeypatch, [("1", "07-1234567 Pine", "", ""), ("2", "121234567 Oak", "", ""),
+                                               ("3", "26\u20131214372 NEA Baptist", "", "")])
+    assert list(cat.ein) == ["", "12-1234567", "26-1214372"]
 
 
 def test_crosswalk_counts_files_not_rows_and_tracks_evidence(monkeypatch):
