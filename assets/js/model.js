@@ -57,7 +57,7 @@ function fileOf(r) {
     rawUrl: r.mrf_url,
     url: webUrl(r.mrf_url),
     format: r.mrf_format || "",
-    sizeMb: Number.isNaN(size) ? NaN : size,
+    sizeMb: size,
     modified: r.mrf_last_modified || "",
     httpCode: String(r.mrf_http_status ?? "").split(".")[0],
     viaGet: /^GET/.test(r.mrf_check_method || ""),

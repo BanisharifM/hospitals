@@ -27,10 +27,10 @@ export function compact(n) {
   return fmt(n);
 }
 
-const KB_PER_MB = 1024;
+const MB_PER_GB = 1024;
 export function sizeLabel(mb) {
   if (!Number.isFinite(mb) || mb < 0) return "";
-  if (mb >= KB_PER_MB) return (mb / KB_PER_MB).toFixed(1) + " GB";
+  if (mb >= MB_PER_GB) return (mb / MB_PER_GB).toFixed(1) + " GB";
   if (mb >= 0.05) return mb.toFixed(1) + " MB";
   return "<0.1 MB";
 }

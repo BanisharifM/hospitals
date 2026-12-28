@@ -12,7 +12,7 @@ const BRAND_SHARE = 0.2;
 export function makeNameCase(locationNames = []) {
   const counts = Object.create(null);
   for (const t of locationNames.map(String)) {
-    if (!/[a-z]/.test(t) || !/[A-Z]/.test(t) || t === t.toUpperCase()) continue;
+    if (!/[a-z]/.test(t) || !/[A-Z]/.test(t)) continue;
     for (const w of t.split(/[^A-Za-z0-9'.]+/)) {
       const k = w.toLowerCase();
       if (!k || !/[a-z]/.test(k)) continue;
