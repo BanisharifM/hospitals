@@ -50,6 +50,16 @@ test("a link that is not a web address is kept as text and never becomes a link"
   assert.equal(h.files[0].rawUrl, "javascript:alert(1)");
 });
 
+test("price file links require an explicit web address without control characters", () => {
+  for (const url of ["https://a\nb.org/c.csv", "https://example.org/a\tb", "https://example.org/a\rb", "https://?", "https:///example.org", "https://\\example.org", "https:example.org", "ftp://example.org", "https://example.org:bad"]) {
+    const [h] = build([row({ mrf_url: url })]);
+    assert.equal(h.files[0].url, "", JSON.stringify(url));
+    assert.equal(h.files[0].rawUrl, url);
+  }
+  const valid = "http://example.org/a b.csv";
+  assert.equal(build([row({ mrf_url: valid })])[0].files[0].url, valid);
+});
+
 test("the name in the hospital's file skips values that look like street addresses", () => {
   const [a] = build([row({ mrf_url: "https://a.org/x.csv", location_name: "123 Main Street" })]);
   assert.equal(a.fileName, "");

@@ -7,7 +7,7 @@ export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => HTML_ESCAPE
 // "https:www.x.org" and "http:///x" parse as URLs but a browser reads them as paths on this site, so they are refused.
 export function webUrl(v) {
   const s = String(v ?? "").trim();
-  if (!/^https?:\/\/[^/?#\s]/i.test(s)) return "";
+  if (/\p{Cc}/u.test(s) || !/^https?:\/\/[^/\\?#\s]/i.test(s)) return "";
   try {
     new URL(s);
     return s;
