@@ -39,7 +39,10 @@ function focusSelector(el) {
 function keepFocus(render, fallback) {
   const selector = focusSelector(document.activeElement);
   render();
-  if (selector) (document.querySelector(selector) || document.querySelector(fallback))?.focus();
+  if (selector) {
+    const control = document.querySelector(selector);
+    (control?.disabled ? document.querySelector('[aria-current="page"][data-page]') : control || document.querySelector(fallback))?.focus();
+  }
 }
 
 function toast(message) {
@@ -202,7 +205,7 @@ function renderPager(pages) {
   const nums = [1, p - 1, p, p + 1, pages].filter((n, i, a) => n >= 1 && n <= pages && a.indexOf(n) === i).sort((a, b) => a - b);
   const buttons = nums.map((n, i) => `${i && n - nums[i - 1] > 1 ? '<span class="muted">…</span>' : ""}<button type="button" data-page="${n}"${n === p ? ' aria-current="page"' : ""}>${n}</button>`).join("");
   $("#pager").innerHTML = `<span>${fmt(from)}–${fmt(to)} of ${fmt(current.length)}</span>
-    <div class="pages"><button type="button" data-page="${p - 1}" aria-label="Previous page"${p <= 1 ? " disabled" : ""}>${ICONS.chevLeft}</button>${buttons}<button type="button" data-page="${p + 1}" aria-label="Next page"${p >= pages ? " disabled" : ""}>${ICONS.chevRight}</button></div>
+    <div class="pages"><button type="button" data-page="previous" aria-label="Previous page"${p <= 1 ? " disabled" : ""}>${ICONS.chevLeft}</button>${buttons}<button type="button" data-page="next" aria-label="Next page"${p >= pages ? " disabled" : ""}>${ICONS.chevRight}</button></div>
     <label>Rows per page <select class="select" id="psize">${PAGE_SIZES.map((n) => `<option${n === view.size ? " selected" : ""}>${n}</option>`).join("")}</select></label>`;
 }
 
@@ -270,7 +273,8 @@ function wire() {
     }
     const pageButton = e.target.closest("[data-page]");
     if (pageButton && !pageButton.disabled) {
-      view.page = +pageButton.dataset.page;
+      const target = pageButton.dataset.page;
+      view.page = target === "next" ? view.page + 1 : target === "previous" ? view.page - 1 : +target;
       update();
       $("#tbl-wrap").scrollTop = 0;
       const top = catalog.getBoundingClientRect().top + scrollY - 70;
