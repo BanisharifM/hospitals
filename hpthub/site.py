@@ -121,13 +121,18 @@ def catalog() -> pd.DataFrame:
     chk = {c: txt_check(g, dead) for c, g in reg[reg["match_status"] != ""].groupby("ccn")}
     reg["txt_check"] = reg["ccn"].map(lambda c: chk.get(c, ("", ""))[0])
     reg["txt_check_reason"] = reg["ccn"].map(lambda c: chk.get(c, ("", ""))[1])
-    if "checked_at" not in reg.columns:
-        reg["checked_at"] = ""
     reg.loc[reg["match_status"] == "", "checked_at"] = ""
     return reg[CATALOG_COLUMNS]
 
 
 WEB_SOURCE_COLS = ("web_system_rule", "web_wikidata", "web_tpafs", "web_sutton", "web_osm", "web_inferred", "web_llm", "web_claude", "web_manual")
+
+
+def _website_agreement(r) -> int:
+    dom = r["hpt_txt_domain"]
+    agree = sum(1 for c in WEB_SOURCE_COLS if dom and dom in str(r.get(c, "")).split())
+    agree += (str(r.get("ccn", "")), dom) in _verified_websites()  # home page shows the hospital
+    return agree
 
 
 def confidence(r) -> tuple[str, str]:
@@ -152,9 +157,7 @@ def confidence(r) -> tuple[str, str]:
         sc = 0.0
     base = {"matched": sc * 100, "matched-manual": 85, "matched-city": 70,
             "matched-sole": 65}.get(st, sc * 60)
-    dom = r["hpt_txt_domain"]
-    agree = sum(1 for c in WEB_SOURCE_COLS if dom and dom in str(r.get(c, "")).split())
-    agree += (str(r.get("ccn", "")), dom) in _verified_websites()  # home page shows the hospital
+    agree = _website_agreement(r)
     base += 5 * min(3, max(0, agree - 1))
     src = str(r.get("hpt_txt_source", ""))
     if src.startswith(("Internet Archive", "Common Crawl")):
@@ -165,6 +168,14 @@ def confidence(r) -> tuple[str, str]:
     return str(v), "high" if v >= 80 else "medium" if v >= 60 else "low"
 
 
+def _host(url: str) -> str:
+    return urlparse(url).netloc.lower()
+
+
+def _is_file_url(url: str) -> bool:
+    return bool(re.search(r"\.(csv|json|zip|xlsx?|xml|txt|gz)$", urlparse(url).path, re.I))
+
+
 def dead_hosts(df: pd.DataFrame, min_files: int = 5) -> set[str]:
     """Price-file servers that answered HTTP 404 to the HEAD request for every one of
     at least ``min_files`` different files. A whole server "missing" every file more
@@ -172,7 +183,7 @@ def dead_hosts(df: pd.DataFrame, min_files: int = 5) -> set[str]:
     f = df[df.get("mrf_url", pd.Series("", index=df.index)).astype(str) != ""].drop_duplicates("mrf_url")
     if not len(f):
         return set()
-    host = f["mrf_url"].map(lambda u: urlparse(u).netloc.lower())
+    host = f["mrf_url"].map(_host)
     code = f["mrf_http_status"].astype(str).str.split(".").str[0]
     out = set()
     for h, c in code.groupby(host):
@@ -209,9 +220,7 @@ def price_totals(cat: pd.DataFrame) -> dict:
         errors="coerce"
     )
 
-    hosts = f["mrf_url"].map(
-        lambda u: urlparse(u).netloc.lower()
-    )
+    hosts = f["mrf_url"].map(_host)
 
     dead = (
         dead_hosts(discovered)
@@ -219,13 +228,7 @@ def price_totals(cat: pd.DataFrame) -> dict:
         else set()
     )
 
-    is_file = f["mrf_url"].map(
-        lambda u: bool(re.search(
-            r"\.(csv|json|zip|xlsx?|xml|txt|gz)$",
-            urlparse(u).path,
-            re.I
-        ))
-    ).astype(bool)
+    is_file = f["mrf_url"].map(_is_file_url).astype(bool)
 
     broken = (
         status.isin([404, 410])
@@ -311,18 +314,15 @@ def txt_check(g: pd.DataFrame, dead: set[str] = frozenset()) -> tuple[str, str]:
     dom = r["hpt_txt_domain"]
     # how many independent sources give the website we checked; a failure is only
     # blamed on the hospital when we are sure the website is really theirs
-    agree = sum(1 for c in WEB_SOURCE_COLS if dom and dom in str(r.get(c, "")).split())
-    agree += (str(r.get("ccn", "")), dom) in _verified_websites()  # home page shows the hospital
-    sure = matched or agree >= 2
+    sure = matched or _website_agreement(r) >= 2
     files = g[g["mrf_url"] != ""]
     codes = [str(x).split(".")[0] for x in files.get("mrf_http_status", [])]
     if matched and len(files) and codes and all(c in ("404", "410") for c in codes):
         # The crawl already retried a refused HEAD with a first-byte GET, so a 404 here is
         # what the server answers to both. An API-style URL without a file name may still need
         # a browser session, so it stays "unknown".
-        is_file = any(re.search(r"\.(csv|json|zip|xlsx?|xml|txt|gz)$", urlparse(u).path, re.I)
-                      for u in files["mrf_url"])
-        hosts = {urlparse(u).netloc.lower() for u in files["mrf_url"]}
+        is_file = any(_is_file_url(u) for u in files["mrf_url"])
+        hosts = {_host(u) for u in files["mrf_url"]}
         if is_file and hosts <= set(dead):
             return "unknown", (f"price file link answered HTTP {codes[0]} to a HEAD request, as did every other "
                                "price file on that server; the server may not answer HEAD requests")
@@ -367,14 +367,12 @@ def ein_crosswalk(cat: pd.DataFrame) -> pd.DataFrame:
     """One row per (CCN, EIN) read from price-file names; a CCN can have several EINs and one
     EIN (a health system) often covers many CCNs."""
     f = cat[cat["ein"] != ""]
-    per_ein = f.groupby("ein")["ccn"].nunique()
     rows = []
     for (ccn, ein), g in f.groupby(["ccn", "ein"], sort=True):
         h = g.iloc[0]
         npis = sorted({n for n in g["npi"] if n})
         rows.append({"ccn": ccn, "ein": ein, "name": h["name"], "city": h["city"], "state": h["state"],
                      "npi": " ".join(npis), "n_price_files": len(g),
-                     "ccns_with_this_ein": int(per_ein.get(ein, 1)),
                      "example_price_file": g["mrf_url"].iloc[0]})
     for r in rows:
         r["source"] = "price-file name"
@@ -391,7 +389,7 @@ def ein_crosswalk(cat: pd.DataFrame) -> pd.DataFrame:
                 continue
             h = info.loc[m["ccn"]]
             rows.append({"ccn": m["ccn"], "ein": m["ein"], "name": h["name"], "city": h["city"], "state": h["state"],
-                         "npi": "", "n_price_files": 0, "ccns_with_this_ein": 0, "example_price_file": "",
+                         "npi": "", "n_price_files": 0, "example_price_file": "",
                          "source": f"IRS 990 Schedule H ({m['irs_filer']}, tax year ending {m['irs_tax_period']}; "
                                    f"facility '{m['irs_facility']}', matched by {m['method']})"})
             pairs.add((m["ccn"], m["ein"]))
