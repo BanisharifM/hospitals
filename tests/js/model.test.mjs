@@ -6,6 +6,16 @@ import { row, dataOf } from "./fixture.mjs";
 
 const build = (rows, extra) => buildHospitals(dataOf(rows, extra));
 
+test("fixture rows reject unknown columns by name", () => {
+  assert.throws(() => row({ mrf_typo: "value" }), /mrf_typo/);
+});
+
+test("fixture rows serialize both published dates", () => {
+  const dates = { mrf_last_updated_on: "March 1, 2026", mrf_last_updated_on_iso: "2026-03-01" };
+  const { columns, rows } = dataOf([row(dates)]);
+  for (const [key, value] of Object.entries(dates)) assert.equal(rows[0][columns.indexOf(key)], value);
+});
+
 test("rows of one CCN become one hospital whose files are the rows with a link", () => {
   const hs = build([
     row({ ccn: "1", mrf_url: "https://a.org/one.csv", mrf_format: "csv", mrf_size_mb: "12.5", mrf_http_status: "200.0", location_name: "West; East" }),
@@ -131,12 +141,13 @@ test("each CSV row keeps the website and cms-hpt.txt that listed its own price f
 });
 
 test("words like constructor in data never reach Object.prototype", () => {
-  const [h] = build([row({ name: "CONSTRUCTOR HOSPITAL", facility_type: "constructor", state: "ZZ", ein: "__proto__" })]);
+  const before = Reflect.ownKeys(Object.prototype);
+  const [h] = build([row({ name: "CONSTRUCTOR HOSPITAL", location_name: "Constructor Hospital", facility_type: "constructor", state: "ZZ", ein: "__proto__" })]);
   assert.equal(h.name, "Constructor Hospital");
   assert.equal(h.typeLabel, "constructor");
   assert.equal(summarize([h]).states.ZZ.name, "ZZ");
   assert.equal(einLink("constructor", h, ownerLists({})).title, "Not a tax-exempt organization");
-  assert.equal(Object.constructor.Constructor, undefined);
+  assert.deepEqual(Reflect.ownKeys(Object.prototype), before);
 });
 
 test("a hospital's Form 990 filer and OpenStreetMap and Wikidata ids are kept only in valid form", () => {
