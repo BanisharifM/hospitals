@@ -17,18 +17,15 @@ import io
 import sys
 from pathlib import Path
 
-import requests
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from hpthub.guard import check_not_smaller  # noqa: E402
+from hpthub.http import session  # noqa: E402
 
 XW = ROOT / "data" / "ccn_ein.csv"
 OUT = ROOT / "data" / "registry" / "exempt_eins.csv"
 BASE = "https://www.irs.gov/pub/irs-soi"
 FILES = ["eo1.csv", "eo2.csv", "eo3.csv", "eo4.csv", "eo_pr.csv", "eo_xx.csv"]
-UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
-                    "+https://github.com/Moqri-Lab/hospitals)"}
 
 
 def main() -> None:
@@ -36,14 +33,12 @@ def main() -> None:
     fac = ROOT / "data" / "registry" / "irs990_hospital_facilities.csv"
     if fac.exists():  # Schedule H filers too: often the system EIN that carries the finances
         want |= {r["ein"].replace("-", "") for r in csv.DictReader(fac.open()) if r["ein"]}
-    s = requests.Session()
-    s.headers.update(UA)
+    s = session()
     found: dict[str, tuple] = {}
     for f in FILES:
         r = s.get(f"{BASE}/{f}", timeout=600)
         if r.status_code != 200:
-            print(f"{f}: HTTP {r.status_code}")
-            continue
+            raise SystemExit(f"{f}: HTTP {r.status_code}")
         n = 0
         for row in csv.DictReader(io.StringIO(r.content.decode("latin-1"))):
             n += 1

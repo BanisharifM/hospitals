@@ -22,16 +22,13 @@ except ImportError:  # pragma: no cover
     import zipfile
 from pathlib import Path
 
-import requests
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from hpthub.guard import check_not_smaller  # noqa: E402
+from hpthub.http import session  # noqa: E402
 
 OUT = ROOT / "data" / "registry" / "irs990_hospital_facilities.csv"
 BASE = "https://apps.irs.gov/pub/epostcard/990/xml"
-UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
-                    "+https://github.com/Moqri-Lab/hospitals)"}
 
 
 def tag(xml: str, name: str) -> str:
@@ -54,8 +51,7 @@ def facilities(xml: str) -> list[dict]:
 
 
 def main(years: list[str]) -> None:
-    sess = requests.Session()
-    sess.headers.update(UA)
+    sess = session()
     rows: dict[str, tuple[str, list[dict]]] = {}  # ein -> (tax period, facility rows)
     for year in years:
         idx = sess.get(f"{BASE}/{year}/index_{year}.csv", timeout=300)
@@ -70,8 +66,7 @@ def main(years: list[str]) -> None:
             with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
                 with sess.get(url, stream=True, timeout=600) as resp:
                     if resp.status_code != 200:
-                        print(f"  {batch}: HTTP {resp.status_code}", flush=True)
-                        continue
+                        raise SystemExit(f"{batch}: HTTP {resp.status_code}")
                     for chunk in resp.iter_content(1 << 20):
                         tmp.write(chunk)
                 tmp.flush()

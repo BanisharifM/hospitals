@@ -18,37 +18,28 @@ import sys
 import time
 from pathlib import Path
 
-import requests
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from hpthub.guard import check_not_smaller  # noqa: E402
+from hpthub.http import session  # noqa: E402
 
 OUT = ROOT / "data" / "registry" / "fac_audits.csv"
 API = "https://api.fac.gov/general"
-UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
-                    "+https://github.com/Moqri-Lab/hospitals)",
-      "X-Api-Key": os.environ.get("FAC_API_KEY") or "DEMO_KEY"}
 
 
 def main() -> None:
     eins = sorted({r["ein"].replace("-", "") for r in csv.DictReader((ROOT / "data" / "ccn_ein.csv").open())
                    if r["ein"]})
-    s = requests.Session()
-    s.headers.update(UA)
+    s = session()
+    s.headers["X-Api-Key"] = os.environ.get("FAC_API_KEY") or "DEMO_KEY"
     best: dict[str, dict] = {}
     for i in range(0, len(eins), 60):
         chunk = eins[i:i + 60]
-        for attempt in range(3):
-            r = s.get(API, params={"auditee_ein": f"in.({','.join(chunk)})",
-                                   "select": "report_id,auditee_ein,auditee_name,audit_year,fac_accepted_date",
-                                   "order": "audit_year.desc", "limit": "5000"}, timeout=120)
-            if r.status_code != 429:
-                break
-            time.sleep(60)
-        if not r.ok:
-            print(f"batch {i}: HTTP {r.status_code} {r.text[:200]}")
-            continue
+        r = s.get(API, params={"auditee_ein": f"in.({','.join(chunk)})",
+                               "select": "report_id,auditee_ein,auditee_name,audit_year,fac_accepted_date",
+                               "order": "audit_year.desc", "limit": "5000"}, timeout=120)
+        if r.status_code != 200:
+            raise SystemExit(f"batch {i}: HTTP {r.status_code} {r.text[:200]}")
         for a in r.json():
             e = str(a["auditee_ein"])
             if e not in best or str(a["audit_year"]) > str(best[e]["audit_year"]):
