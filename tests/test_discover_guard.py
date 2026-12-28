@@ -594,6 +594,19 @@ def test_health_groups_default_ports_only(tmp_path, scheme, default, other, expl
         guard.check_price_floors(tmp_path / NAMES[2], pd.DataFrame(), current, head=True)
 
 
+@pytest.mark.parametrize("port", ["abc", "99999"])
+def test_invalid_port_keeps_url_opaque(port):
+    for host in ("host", "HOST"):
+        url = f"https://{host}:{port}/a"
+        assert guard.price_url_key(url) == url
+
+
+@pytest.mark.parametrize("port,suffix", [("08080", ":8080"), ("443", "")])
+def test_price_url_key_normalizes_numeric_ports(port, suffix):
+    canonical = f"https://host{suffix}/a"
+    assert guard.price_url_key(f"https://HOST:{port}/a") == guard.price_url_key(canonical) == canonical
+
+
 def test_empty_port_has_same_key_as_absent_port():
     assert guard.price_url_key("https://host:/a") == guard.price_url_key("https://host/a") == "https://host/a"
 

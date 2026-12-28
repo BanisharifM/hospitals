@@ -133,15 +133,19 @@ def price_url_key(value: object) -> str | None:
         return None
     try:
         parts = urlsplit(value)
-        if not parts.hostname:
+        host = parts.hostname
+        if not host:
             return None
     except ValueError:
         return None
+    try:
+        port = parts.port
+    except ValueError:
+        return value
     userinfo, at, hostport = parts.netloc.rpartition("@")
-    host, colon, port = hostport.rpartition(":")
-    if colon and (not port or port.lstrip("0") == ("443" if parts.scheme == "https" else "80")):
-        hostport = host
-    authority = userinfo + at + hostport.lower()
+    authority = userinfo + at + (f"[{host.lower()}]" if hostport.startswith("[") else host.lower())
+    if port not in (None, 443 if parts.scheme == "https" else 80):
+        authority += f":{port}"
     # SplitResult does not distinguish absent delimiters from empty fields.
     query = "?" + parts.query if "?" in value.partition("#")[0] else ""
     fragment = "#" + parts.fragment if "#" in value else ""
