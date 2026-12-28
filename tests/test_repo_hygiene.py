@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 
@@ -8,11 +9,15 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def text_files(root):
     extensions = {".py", ".yml", ".md", ".html", ".js", ".mjs", ".css", ".sh"}
-    return [p for p in root.rglob("*") if p.suffix in extensions and p.is_file()
-            and not {".venv", ".git", "data"}.intersection(p.relative_to(root).parts)]
+    for parent, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in {".venv", ".git", "data"}]
+        for name in files:
+            path = Path(parent, name)
+            if path.suffix in extensions and path.is_file():
+                yield path
 
 
-def test_text_sources_are_relative_to_the_checkout(tmp_path):
+def test_text_sources_are_relative_to_the_checkout(tmp_path, monkeypatch):
     root = tmp_path / "data" / "checkout"
     root.mkdir(parents=True)
     sources = [root / f"source.{ext}" for ext in ("py", "js", "mjs", "css", "sh")]
@@ -20,6 +25,13 @@ def test_text_sources_are_relative_to_the_checkout(tmp_path):
         p.touch()
     (root / "data").mkdir()
     (root / "data" / "published.js").touch()
+    scandir = os.scandir
+
+    def scan(path):
+        assert Path(path) != root / "data", "entered excluded directory"
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scan)
     assert set(text_files(root)) == set(sources)
 
 
