@@ -53,8 +53,10 @@ test("the comparison counter preserves numeric ordering and restores Intl", () =
 test("size initially sorts largest first and toggles on a second click", () => {
   catalog.click(clickTarget("[data-sort]", { sort: "size" }));
   assert.match(url, /size%3Adesc/);
+  assert.deepEqual(order().slice(0, 2), [1, 0]);
   catalog.click(clickTarget("[data-sort]", { sort: "size" }));
   assert.match(url, /size%3Aasc/);
+  assert.deepEqual(order().slice(0, 2), [0, 1]);
 });
 
 test("selecting a mobile sort starts in the direction for its key", () => {
