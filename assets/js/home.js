@@ -28,7 +28,6 @@ view.cols = new Set(validCols.length ? validCols : defaultColumns());
 let hospitals = [];
 let summary;
 let current = [];
-let mappedStates = new Set();
 let paintMap = () => {};
 let openDrawer = () => {};
 
@@ -354,7 +353,6 @@ async function start() {
   $("#legend").innerHTML = legendHtml(view.metric);
   paintMap = createMap({ svg: $("#map"), box: $("#map-box"), tip: $("#tip"), states: shapes, onSelect: selectState });
   paintMap(view.metric, summary.states, view.query.state);
-  mappedStates = new Set(shapes.map((s) => s.abbr));
   renderSummary();
   openDrawer = initDrawer($("#drawer"), view, toast);
   wire();
