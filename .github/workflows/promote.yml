@@ -21,8 +21,8 @@ jobs:
         env:
           REF: ${{ inputs.ref }}
         run: |
-          sha=$(git rev-parse --verify --quiet "origin/$REF^{commit}" || git rev-parse --verify "$REF^{commit}")
-          test -n "$sha" || { echo "no commit found for $REF"; exit 1; }
+          sha=$(git rev-parse --verify --quiet "origin/$REF^{commit}" || git rev-parse --verify --quiet "$REF^{commit}") ||
+            { echo "no commit found for $REF" >&2; exit 1; }
           git push --force origin "$sha:refs/heads/prod"
           echo "prod -> $sha"
   publish:
