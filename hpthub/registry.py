@@ -318,13 +318,14 @@ def build(cms_dir: Path = CMS_DIR, min_beds: int = 0, acute_only: bool = False) 
     if min_beds:
         df = df[df["beds"] >= min_beds]
     df = df.copy()
-    overrides = load_overrides()
+    overrides = _load_override_rows()
     rules = load_system_rules()
-    leads = load_leads()
+    lead_rows = load_lead_rows()
+    leads = _merge_leads(lead_rows)
 
     def domains(row) -> tuple[str, str, str]:
         if row["ccn"] in overrides:
-            return overrides[row["ccn"]], "", "override"
+            return overrides[row["ccn"]][0], "", "override"
         key = f"{row['name']} {row['state']}"
         for rx, doms, system in rules:
             if rx.search(key):
@@ -339,16 +340,14 @@ def build(cms_dir: Path = CMS_DIR, min_beds: int = 0, acute_only: bool = False) 
     df["domains"], df["system"], df["domain_source"] = res[0], res[1], res[2]
 
     # One column per website source, keyed by CCN: the domain(s) each source gives.
-    lead_rows, wd, osm = load_lead_rows(), load_wikidata_ids(), load_osm_ids()
-    osrc = load_override_sources()
+    wd, osm = load_wikidata_ids(), load_osm_ids()
 
     def per_source(row) -> list[str]:
         ccn = row["ccn"]
         key = f"{row['name']} {row['state']}"
         rule = next((doms for rx, doms, _ in rules if rx.search(key)), "")
         leads_by = {src: " ".join(d) for src, d in lead_rows.get(ccn, [])}
-        ov = overrides.get(ccn, "")
-        source = osrc.get(ccn, "claude")
+        ov, source = overrides.get(ccn, ("", "claude"))
         return [ov if source not in ("llm", "manual") else "", ov if source == "manual" else "",
                 rule, leads_by.get("wikidata", ""), wd.get(ccn, ""),
                 leads_by.get("tpafs", ""), leads_by.get("sutton", ""), leads_by.get("osm", ""), osm.get(ccn, ""),
@@ -365,19 +364,16 @@ def build(cms_dir: Path = CMS_DIR, min_beds: int = 0, acute_only: bool = False) 
 
 def load_leads() -> dict[str, tuple[str, str]]:
     """Candidate domains from existing open datasets (see scripts/import_domain_leads.py)."""
-    p = REG_DIR / "domain_leads.csv"
-    if not p.exists():
-        return {}
-    out: dict[str, tuple[str, str]] = {}
-    with p.open(newline="") as f:
-        for r in csv.DictReader(f):
-            ds = [d for d in (r.get("domains") or "").split() if not is_vendor_host(d)]
-            if not ds:
-                continue
-            ccn = r["ccn"].zfill(6)
-            doms, srcs = out.get(ccn, ("", ""))
-            merged = doms.split() + [d for d in ds if d not in doms.split()]
-            out[ccn] = (" ".join(merged), "+".join(x for x in (srcs, r["source"]) if x))
+    return _merge_leads(load_lead_rows())
+
+
+def _merge_leads(rows: dict[str, list[tuple[str, list[str]]]]) -> dict[str, tuple[str, str]]:
+    out = {}
+    for ccn, leads in rows.items():
+        domains = []
+        for _, ds in leads:
+            domains += [d for d in ds if d not in domains]
+        out[ccn] = " ".join(domains), "+".join(source for source, _ in leads if source)
     return out
 
 
@@ -404,14 +400,19 @@ def load_system_rules() -> list[tuple[re.Pattern, str, str]]:
     return out
 
 
-def load_overrides() -> dict[str, str]:
+def _load_override_rows() -> dict[str, tuple[str, str]]:
     p = REG_DIR / "domains.csv"
     if not p.exists():
         return {}
     with p.open(newline="") as f:
-        out = {r["ccn"].zfill(6): " ".join(d for d in r["domains"].split() if not is_vendor_host(d))
+        out = {r["ccn"].zfill(6): (" ".join(d for d in r["domains"].split() if not is_vendor_host(d)),
+                                   (r.get("source") or "claude").strip().lower())
                for r in csv.DictReader(f) if r.get("domains")}
-    return {k: v for k, v in out.items() if v}
+    return {k: v for k, v in out.items() if v[0]}
+
+
+def load_overrides() -> dict[str, str]:
+    return {ccn: domains for ccn, (domains, _) in _load_override_rows().items()}
 
 
 def load_indian_health_programs() -> dict[str, str]:
@@ -426,11 +427,7 @@ def load_indian_health_programs() -> dict[str, str]:
 
 def load_override_sources() -> dict[str, str]:
     """ccn -> who found the override website: "claude" (default), "llm", or "manual"."""
-    p = REG_DIR / "domains.csv"
-    if not p.exists():
-        return {}
-    with p.open(newline="") as f:
-        return {r["ccn"].zfill(6): (r.get("source") or "claude").strip().lower() for r in csv.DictReader(f)}
+    return {ccn: source for ccn, (_, source) in _load_override_rows().items()}
 
 
 def save(df: pd.DataFrame, path: Path | None = None) -> Path:

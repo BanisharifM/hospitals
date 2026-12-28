@@ -615,6 +615,30 @@ def _cms_dir(tmp_path, rows):
     return tmp_path
 
 
+def test_registry_build_reads_each_domain_input_once(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setattr(registry, "REG_DIR", tmp_path)
+    leads, overrides = tmp_path / "domain_leads.csv", tmp_path / "domains.csv"
+    leads.write_text("ccn,domains,source\n1,first.org dropbox.com,wikidata\n1,second.org first.org,osm\n")
+    overrides.write_text("ccn,domains,source\n2,manual.org dropbox.com,manual\n2,,llm\n")
+    reads = {leads: 0, overrides: 0}
+    original = Path.open
+
+    def track(path, *args, **kwargs):
+        if path in reads:
+            reads[path] += 1
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track)
+    df = registry.build(_cms_dir(tmp_path, [("000001", "First", "City", "OH", "05"),
+                                            ("000002", "Second", "City", "OH", "05")])).set_index("ccn")
+    assert list(df.loc["000001", ["domains", "domain_source", "web_wikidata", "web_osm"]]) == [
+        "first.org second.org", "lead:wikidata+osm", "first.org", "second.org first.org"]
+    assert df.loc["000002", "domains"] == df.loc["000002", "web_manual"] == "manual.org"
+    assert reads == {leads: 1, overrides: 1}
+
+
 def test_hospitals_run_by_an_indian_health_program_are_exempt(tmp_path):
     """#18: 45 CFR 180.30(b)(2) deems compliant hospitals operated by an Indian Health Program, which includes
     tribal health programs (25 U.S.C. 1603(12)). Hospitals with a source in indian_health_programs.csv are exempt,
