@@ -89,6 +89,15 @@ def test_import_preserves_an_unreadable_aggregate(tmp_path, monkeypatch, content
     assert path.read_text() == content
 
 
+def test_lead_merge_initializes_an_empty_file(tmp_path):
+    from hpthub.registry import merge_leads
+
+    path = tmp_path / "domain_leads.csv"
+    path.touch()
+    merge_leads(path, "tpafs", {"1": "example.org"})
+    assert path.read_text() == "ccn,domains,source\n1,example.org,tpafs\n"
+
+
 def test_lead_merge_does_not_treat_a_denied_read_as_an_empty_file(tmp_path, monkeypatch):
     from hpthub.registry import merge_leads
 

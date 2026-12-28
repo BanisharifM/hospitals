@@ -373,7 +373,7 @@ def merge_leads(path: Path, source: str, leads: dict[str, str]) -> None:
     else:
         with existing:
             reader = csv.DictReader(existing, strict=True)
-            if sorted(reader.fieldnames or []) != sorted(fields):
+            if reader.fieldnames is not None and sorted(reader.fieldnames) != sorted(fields):
                 raise ValueError(f"Unexpected columns in {path}: {reader.fieldnames}")
             for row in reader:
                 if None in row or None in row.values():
