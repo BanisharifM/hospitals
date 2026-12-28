@@ -175,3 +175,25 @@ def test_care_compare_ccns_keeps_the_file_when_every_profile_is_empty(monkeypatc
     with pytest.raises(SystemExit):
         ns["main"]()
     assert existing.read_text() == DATASET
+
+
+@pytest.mark.parametrize("distributions, csv_text, missing", [
+    ([], "", "CSV distribution"),
+    (META_ITEMS[0]["distribution"], "name,zip\n", "CCN column"),
+    (META_ITEMS[0]["distribution"], "", "CCN column"),
+])
+def test_care_compare_reports_missing_input(monkeypatch, existing, distributions, csv_text, missing):
+    from scripts import care_compare_ccns as care
+
+    class MissingInput(CareCompareSession):
+        def get(self, url, timeout=None):
+            if url == META:
+                return JsonResp([{**META_ITEMS[0], "distribution": distributions}])
+            return CsvResp(csv_text)
+
+    monkeypatch.setattr(care.requests, "Session", MissingInput)
+    monkeypatch.setattr(care, "OUT", existing)
+    with pytest.raises(SystemExit) as exc:
+        care.main()
+    assert "Hospital General Information" in str(exc.value) and missing in str(exc.value)
+    assert existing.read_text() == DATASET

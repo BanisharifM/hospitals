@@ -41,11 +41,17 @@ def main() -> None:
         if not ds:
             near = [t for t in by_title if title.split(" - ")[0].lower() in t.lower()]
             sys.exit(f"dataset not found: {title!r}; similar: {near}")
-        url = next(d["downloadURL"] for d in ds["distribution"] if d.get("downloadURL", "").endswith(".csv"))
+        url = next((d["downloadURL"] for d in ds.get("distribution", [])
+                    if d.get("downloadURL", "").endswith(".csv")), None)
+        if url is None:
+            sys.exit(f"Care Compare dataset {title!r}: missing CSV distribution")
         r = s.get(url, timeout=300)
         r.raise_for_status()
         rd = csv.DictReader(io.StringIO(r.content.decode("utf-8-sig", "replace")))
-        col = next(c for c in rd.fieldnames if c.strip().lower() in ("facility id", "cms certification number (ccn)", "ccn"))
+        col = next((c for c in rd.fieldnames or []
+                    if c.strip().lower() in ("facility id", "cms certification number (ccn)", "ccn")), None)
+        if col is None:
+            sys.exit(f"Care Compare dataset {title!r}: missing CCN column")
         ccns = sorted({x[col].strip().zfill(6) for x in rd if x[col].strip()})
         print(f"{profile}: {len(ccns)} CCNs from {title} ({ds['identifier']}, column {col!r})")
         rows += [(c, profile) for c in ccns]
