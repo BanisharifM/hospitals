@@ -498,6 +498,15 @@ def test_override_skips_corrupt_guard_baselines(crawl, tmp_path, monkeypatch, he
     assert (statuses.eq(200) if head else statuses.isna()).all()
 
 
+@pytest.mark.parametrize("name", ["domains.csv", "hospital_mrfs.csv"])
+@pytest.mark.parametrize("data", [b"\xff", b"a,b\n1,2\n1,2,3\n"], ids=["encoding", "fields"])
+def test_corrupt_baseline_stops_before_crawl(crawl, tmp_path, monkeypatch, name, data):
+    (tmp_path / name).write_bytes(data)
+    monkeypatch.setattr(discover, "crawl", lambda *a, **kw: pytest.fail("crawl called"))
+    with pytest.raises(SystemExit, match=rf"(?s){name}: cannot parse committed CSV.*HPTHUB_ALLOW_SHRINK=1"):
+        discover.run(head=True)
+
+
 def test_corrupt_carried_statuses_refuse_without_override(crawl, tmp_path):
     (tmp_path / NAMES[2]).write_bytes(b"\xff")
     before = snapshot(tmp_path)

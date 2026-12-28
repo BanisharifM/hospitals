@@ -765,6 +765,14 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
     }
     for path in paths.values():
         guard.csv_target(path)
+    prices = guard.PreviousCSV(paths["hospital_mrfs"])
+    guarded = not guard.shrink_allowed()
+    if guarded:
+        domains_csv = guard.PreviousCSV(paths["domains"])
+        domain_rows = domains_csv.count_rows()
+        price_rows = prices.count_rows()
+        old_domains = domains_csv.frame
+        old_prices = prices.frame
     reg = registry.load(reg_path)
     if limit:
         reg = reg.head(limit)
@@ -780,7 +788,6 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
         ent_df = pd.DataFrame(columns=["domain", "location_name", "source_page_url", "mrf_url",
                                        "has_contact", "issues"])
     m = match(reg, dom_df, ent_df, universe=registry.load())
-    prices = guard.PreviousCSV(paths["hospital_mrfs"])
     if head:
         m = add_head(m)
     else:  # step 1 only: keep the last crawl's HEAD results for links seen before
@@ -789,13 +796,12 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
     frames = [(paths["domains"], dom_df.sort_values("domain")),
               (paths["entries"], ent_df.sort_values(["domain", "location_name"])),
               (paths["hospital_mrfs"], m)]
-    if not guard.shrink_allowed():
-        domains_csv = guard.PreviousCSV(paths["domains"])
-        guard.check_not_smaller(domains_csv.path, len(dom_df), old_rows=domains_csv.count_rows())
+    if guarded:
+        guard.check_not_smaller(domains_csv.path, len(dom_df), old_rows=domain_rows)
         guard.check_not_smaller(paths["entries"], len(ent_df))
-        guard.check_not_smaller(prices.path, len(m), old_rows=prices.count_rows())
-        guard.check_found_floor(domains_csv.path, domains_csv.frame, dom_df)
-        guard.check_price_floors(prices.path, prices.frame, m, head=head)
+        guard.check_not_smaller(prices.path, len(m), old_rows=price_rows)
+        guard.check_found_floor(domains_csv.path, old_domains, dom_df)
+        guard.check_price_floors(prices.path, old_prices, m, head=head)
     guard.replace_all(frames)
     print(m["match_status"].value_counts().to_string())
     if not head:
