@@ -15,6 +15,21 @@ from hpthub import hpttxt, site
 ROOT = Path(__file__).resolve().parent.parent
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
+URL = re.compile(r"""(https?://[^/\s?#,"'<>]+)(/[^\s?#,"'<>)]*)?([?#][^\s,"'<>)]*)?""", re.I)
+YEAR_SUFFIX = re.compile(r"@\d{4}\.(?:csv|json|zip|xlsx?|xml|txt|gz)$", re.I)
+
+
+def contains_mailbox(text):
+    if "@" not in unquote(unquote(text)):
+        return False
+
+    def allow_year_filename(m):
+        host, path, tail = m.groups("")
+        return host + YEAR_SUFFIX.sub("", unquote(unquote(path))) + tail
+
+    masked = URL.sub(allow_year_filename, text)
+    return EMAIL.search(unquote(unquote(masked))) is not None
+
 
 def entry(text):
     return hpttxt.parse(text).entries
@@ -84,9 +99,8 @@ def test_no_email_address_is_in_any_published_data_file():
     files = [p for p in tracked("data", "data.json", "CATALOG.md") if p.suffix in (".csv", ".json", ".md", ".txt")]
     assert len(files) > 5
     # decoded too: a link can carry an address as %40 (or %2540) instead of @ (#101)
-    texts = {str(p.relative_to(ROOT)): unquote(unquote(p.read_text(errors="ignore"))) for p in files}
-    found = {name: m.group() for name, text in texts.items() if (m := EMAIL.search(text))}
-    assert found == {}
+    found = [str(p.relative_to(ROOT)) for p in files if contains_mailbox(p.read_text(errors="ignore"))]
+    assert found == []
 
 
 def test_every_saved_cms_hpt_txt_has_only_empty_or_redacted_contacts():
@@ -197,3 +211,31 @@ def test_a_query_part_with_an_encoded_email_is_dropped_and_the_rest_of_the_link_
     wrapped_mimecast = "https://protect-us.mimecast.com/s/AbC?domain=a.org&r=jane%40a.org"
     row = entry(f"location-name: A\nsource-page-url: https://a.org\nmrf-url: {wrapped_mimecast}\n")[0].as_dict()
     assert row["mrf_url"] == "https://protect-us.mimecast.com/s/AbC?domain=a.org"
+
+
+@pytest.mark.parametrize("content, flagged", [
+    ("https://example.org/files/west-mercy@2024.csv?v=1", False),
+    ("https://example.org/files/west%20mercy@2024.csv", False),
+    ("west-mercy@2024.csv", True),
+    ("https://example.org/f.csv?to=west-mercy@2024.csv", True),
+    ("https://example.org/f.csv#west-mercy@2024.csv", True),
+    ("https://example.org/f.csv?to=person%2540example.org", True),
+    ("https://example.org/person%2540example.org/west-mercy@2024.csv", True),
+    ("https://example.org/west-mercy@2024.csv.example.org", True),
+    ("https://example.org/person@example.org", True),
+    ("https://west-mercy@2024.csv/prices", True),
+], ids=["filename", "encoded_space", "plain", "query", "fragment", "encoded_query", "encoded", "longer_domain", "path", "authority"])
+def test_publication_scan_reports_only_paths(tmp_path, monkeypatch, content, flagged):
+    files = [tmp_path / f"record{i}.txt" for i in range(6)]
+    for p in files:
+        p.write_text("")
+    files[0].write_text(content)
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    monkeypatch.setitem(globals(), "tracked", lambda *args: files)
+    if flagged:
+        with pytest.raises(AssertionError) as exc:
+            test_no_email_address_is_in_any_published_data_file()
+        assert "record0.txt" in str(exc.value)
+        assert "@" not in str(exc.value)
+    else:
+        test_no_email_address_is_in_any_published_data_file()
