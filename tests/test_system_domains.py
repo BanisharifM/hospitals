@@ -87,3 +87,15 @@ def test_state_like_name_word_is_not_a_trailing_state_check(tmp_path, monkeypatc
     assert not assigned_system("Walk In Clinic OH", "IN")
     assert not assigned_system("Walk In Clinic", "oh")
     assert assigned_system("Annex St", "OH") == "Walk"
+
+
+def test_state_check_after_a_space(tmp_path, monkeypatch):
+    from hpthub import registry
+    monkeypatch.setattr(registry, "REG_DIR", tmp_path)
+    (tmp_path / "system_domains.csv").write_text(
+        "pattern,domains,system\n" + r"^jefferson\b.* \b(PA|NJ)\b,unit.org,Unit" + "\n"
+        + r"jackson hospital \bAL\b,jackson.org,Jackson" + "\n")
+    assert not assigned_system("Jefferson pa Clinic", "OK")
+    assert not assigned_system("Jackson Hospital al", "OK")
+    assert assigned_system("Jefferson Clinic", "NJ") == "Unit"
+    assert assigned_system("Jackson Hospital", "AL") == "Jackson"

@@ -383,8 +383,8 @@ def load_leads() -> dict[str, tuple[str, str]]:
     return out
 
 
-# The rule table spells state checks as .*\bOH\b or .*\b(RI|TX)\b.
-_STATE_CHECK = re.compile(r"(?<=\.\*\\b)([A-Z]{2}|\([A-Z]{2}(?:\|[A-Z]{2})*\))(?:\\b|\$)(?=$|[|)])")
+# Only a final state token tests the state appended to a hospital name.
+_STATE_CHECK = re.compile(r"(?<=\\b)([A-Z]{2}|\([A-Z]{2}(?:\|[A-Z]{2})*\))(?:\\b|\$)(?=$|[|)])")
 _STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
               "NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI".split())
 
