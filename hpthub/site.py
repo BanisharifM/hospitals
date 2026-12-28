@@ -62,7 +62,10 @@ def iso_date(v: str) -> str:
 def _mb(value, content_type=None, ccn=""):
     if value in (None, ""):
         return ""
-    n = pd.to_numeric(value, errors="coerce")
+    try:
+        n = float(value)
+    except (TypeError, ValueError, OverflowError):
+        n = math.nan
     if not math.isfinite(n) or n < 0:
         print(f"CCN {ccn}: invalid byte count {value!r}", file=sys.stderr)
         return ""
@@ -99,7 +102,7 @@ def catalog() -> pd.DataFrame:
     # campuses = distinct cms-hpt.txt location names attached to the CCN
     locs = reg[reg["location_name"] != ""].groupby("ccn")["location_name"].apply(
         lambda s: len({x.strip() for v in s for x in v.split(";") if x.strip()}))
-    reg["n_campuses"] = reg["ccn"].map(locs).fillna("").map(lambda v: str(int(v)) if v != "" else "")
+    reg["n_campuses"] = reg["ccn"].map(locs).astype(object).fillna("").map(lambda v: str(int(v)) if v != "" else "")
     if "mrf_bytes" in reg.columns:
         reg["mrf_size_mb"] = [_mb(b, ct, c) for b, ct, c in zip(
             reg["mrf_bytes"], reg.get("mrf_content_type", [""] * len(reg)), reg["ccn"])]
@@ -494,7 +497,7 @@ def build() -> Path:
     cat["npis"] = cat["ccn"].map(npis)
     cat["npi_source"] = cat["ccn"].map(npi_src)
     cat = cat.copy()
-    cat["care_compare"] = cat["ccn"].map(care_compare_profiles()).fillna("")
+    cat["care_compare"] = cat["ccn"].map(care_compare_profiles()).astype("string").fillna("")
     cat.to_csv(ROOT / "data" / "catalog.csv", index=False)
 
     crawled = cat[cat["match_status"] != ""]
