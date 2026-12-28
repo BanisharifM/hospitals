@@ -11,8 +11,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from . import discover, registry
-from .download import DEFAULT_MIN_FREE_GB
+from . import discover, download, registry
 
 ROOT = registry.ROOT
 
@@ -56,15 +55,13 @@ def cmd_site(a):
     print(f"site data -> {p}")
 
 def cmd_download(a):
-    from .download import get_mrf_urls, download_mrf
-
     if os.getenv("GITHUB_ACTIONS") and not a.dry_run:
         sys.exit("MRF downloads must be run locally.")
 
     failed = False
 
     for ccn in dict.fromkeys(a.ccn):
-        urls = get_mrf_urls(ccn)
+        urls = download.get_mrf_urls(ccn)
 
         if not urls:
             print(f"{ccn}: No matching MRF found")
@@ -85,7 +82,7 @@ def cmd_download(a):
             filename = f"{ccn}_{file_id}.{extension}"
 
             try:
-                path = download_mrf(ccn, url, filename, out=a.out, min_free_gb=a.min_free_gb)
+                path = download.download_mrf(ccn, url, filename, out=a.out, min_free_gb=a.min_free_gb)
                 print(f"{ccn}: {path}")
 
             except (requests.RequestException, OSError, ValueError) as error:
@@ -124,7 +121,7 @@ def main(argv=None):
     s.add_argument(
         "--min-free-gb",
         type=float,
-        default=DEFAULT_MIN_FREE_GB,
+        default=download.DEFAULT_MIN_FREE_GB,
         help="Free disk space (GB) to keep in reserve while downloading (default: %(default)s)"
     )
 
