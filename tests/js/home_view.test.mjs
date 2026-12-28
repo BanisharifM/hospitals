@@ -17,19 +17,37 @@ const density = element("compact");
 const catalog = element("#catalog");
 const clickTarget = (selector, dataset) => ({ target: { closest: (s) => s === selector ? { dataset } : null } });
 let url;
+const NativeCollator = Intl.Collator;
 let comparisons = 0;
 before(async () => {
-  const collator = new Intl.Collator();
-  Intl.Collator = class { compare(a, b) { comparisons++; return collator.compare(a, b); } };
   globalThis.document = { ...element("document"), querySelectorAll: (s) => s === "#density button" ? [density] : [] };
   globalThis.location = { pathname: "/", search: "" };
   globalThis.history = { replaceState(a, b, value) { url = value; } };
   globalThis.matchMedia = (q) => { assert.match(q, /max-width:\s*760px/); return media; };
   globalThis.scrollY = 0;
   globalThis.fetch = async (url) => ({ ok: true, json: () => url === "data.json"
-    ? dataOf([row(), row({ ccn: "000002" })], { totals: {}, generated_at: "2026-01-01" }) : [] });
-  await import("../../assets/js/home.js");
+    ? dataOf([row({ name: "Example Hospital 10", mrf_url: "https://example.org/a", mrf_size_mb: "2" }),
+      row({ ccn: "000002", name: "Example Hospital 9", mrf_url: "https://example.org/b", mrf_size_mb: "20" }),
+      ...Array.from({ length: 49 }, (_, i) => row({ ccn: String(100 + i), name: `West Hospital ${i}` }))], { totals: {}, generated_at: "2026-01-01" }) : [] });
+  Intl.Collator = class {
+    constructor(...args) {
+      const collator = new NativeCollator(...args);
+      this.compare = (a, b) => { comparisons++; return collator.compare(a, b); };
+    }
+  };
+  try {
+    await import("../../assets/js/home.js");
+  } finally {
+    Intl.Collator = NativeCollator;
+  }
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+const order = () => [...element("#tbl").innerHTML.matchAll(/<tr data-open="(\d+)"/g)].map((m) => Number(m[1]));
+
+test("the comparison counter preserves numeric ordering and restores Intl", () => {
+  assert.deepEqual(order().slice(0, 2), [1, 0]);
+  assert.equal(Intl.Collator, NativeCollator);
 });
 
 test("size initially sorts largest first and toggles on a second click", () => {
