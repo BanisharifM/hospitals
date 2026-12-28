@@ -1,4 +1,4 @@
-# Refresh the CMS registry and crawl cms-hpt.txt for the largest N hospitals.
+# Refresh the CMS registry and crawl cms-hpt.txt for up to N hospitals (7000 covers every hospital).
 # Only cms-hpt.txt files are fetched; price files (MRFs) get an HTTP HEAD for
 # metadata and a 16 KB read for their own last_updated_on date. They are never
 # downloaded in full.
