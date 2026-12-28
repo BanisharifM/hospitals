@@ -182,11 +182,11 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
                 for chunk in w.raw.stream(64 * 1024, decode_content=False):
                     received += len(chunk)
                     if received > ln:
-                        raise ValueError("Common Crawl response exceeds requested range")
+                        break
                     rec.extend(decoder.decompress(chunk, max_length=_CC_MAX_RECORD_BYTES + 1 - len(rec)))
                     if len(rec) > _CC_MAX_RECORD_BYTES:
-                        raise ValueError("Common Crawl record exceeds recovery budget")
-                if received < ln or not decoder.eof or decoder.unused_data:
+                        break
+                if received != ln or len(rec) > _CC_MAX_RECORD_BYTES or not decoder.eof or decoder.unused_data:
                     continue
             # WARC headers, blank line, HTTP headers, blank line, body
             parts = rec.split(b"\r\n\r\n", 2)

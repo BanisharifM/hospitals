@@ -16,6 +16,8 @@ def test_commoncrawl_record(case, monkeypatch):
     body = b"".join(f"location-name: Hospital {n}\n".encode() for n in range(30000))
     record = b"WARC/1.0\r\n\r\nHTTP/1.1 200 OK\r\n\r\n" + body
     compressed = gzip.compress(record, compresslevel=1)
+    older = gzip.compress(b"WARC/1.0\r\n\r\nHTTP/1.1 200 OK\r\n\r\nolder")
+    fallback = case in ("long stream", "over budget")
     if case == "incomplete":
         compressed = compressed[:-1]
     if case == "trailing data":
@@ -43,13 +45,15 @@ def test_commoncrawl_record(case, monkeypatch):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path.startswith("/index?"):
+            if self.path.startswith(("/index?", "/older?")):
+                old = self.path.startswith("/older?")
                 data = json.dumps(dict(status="200", timestamp="20260101000000", offset="12",
-                                       length=str(length), filename="capture")).encode()
+                                       length=str(len(older) if old else length),
+                                       filename="previous" if old else "capture")).encode()
                 self.send_response(200)
             else:
                 seen.append(self.headers["Range"])
-                data = compressed
+                data = older if self.path == "/previous" else compressed
                 self.send_response(200 if case == "ignored range" else 206)
             if case == "large header length" and data is compressed:
                 self.send_header("Content-Length", str(budget + 1))
@@ -61,26 +65,31 @@ def test_commoncrawl_record(case, monkeypatch):
     with HTTPServer(("127.0.0.1", 0), Handler) as server, requests.Session() as session:
         base = f"http://127.0.0.1:{server.server_port}"
         api = base + "/index"
-        monkeypatch.setattr(discover, "_CC_INDEXES", [api])
+        indexes = [api, base + "/older"] if fallback else [api]
+        monkeypatch.setattr(discover, "_CC_INDEXES", indexes)
         get = session.get
         streamed = []
 
         def local_get(url, **kwargs):
-            if url == "https://data.commoncrawl.org/capture":
+            if url in ("https://data.commoncrawl.org/capture", "https://data.commoncrawl.org/previous"):
                 streamed.append(kwargs.get("stream", False))
-                url = base + "/capture"
-            assert url in (api, base + "/capture")
+                url = base + "/" + url.rsplit("/", 1)[1]
+            assert url in (*indexes, base + "/capture", base + "/previous")
             return get(url, **kwargs)
 
         monkeypatch.setattr(session, "get", local_get)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
         try:
-            result = discover.fetch_commoncrawl(session, "hospital.test")
+            result = discover.fetch_commoncrawl(session, "hospital.test", n_indexes=len(indexes))
         finally:
             server.shutdown()
             thread.join()
 
+    if fallback:
+        assert result == (b"older", indexes[1] + "?url=hospital.test/cms-hpt.txt", "2026-01-01")
+        assert seen == [f"bytes=12-{11 + length}", f"bytes=12-{11 + len(older)}"]
+        return
     assert seen == ([] if case in ("large index length", "empty range") else [f"bytes=12-{11 + length}"])
     if case == "large header length":
         assert not allowances
