@@ -27,10 +27,15 @@ def test_retry_reconciles_only_the_verified_prior_domain(tmp_path, monkeypatch, 
         seen.append(url)
         return SimpleNamespace(status=statuses[len(seen) - 1])
     monkeypatch.setattr(sites, '_get', get)
-    monkeypatch.setattr(sites, 'check', lambda *args: dict(domain=new, method='guess', evidence='address') if new else None)
+    def check(*args):
+        with leads.open('a') as f:
+            f.write('000002,newlead.org,manual\n')
+        return dict(domain=new, method='guess', evidence='address') if new else None
+    monkeypatch.setattr(sites, 'check', check)
     sites.main()
     assert set(seen) == {'https://www.prior.org/', 'https://prior.org/'}
     records = pd.read_csv(leads).set_index('source')['domains'].to_dict()
+    assert records.pop('manual') == 'newlead.org'
     assert records.pop('osm') == 'other.org'
     assert records.get('inferred', '') == expected
     assert list(pd.read_csv(ev)['domain']) == ([expected] if expected else [])

@@ -265,7 +265,7 @@ def main():
     sess = http.session(retries=1)
     p = REG_DIR / "domain_leads.csv"
     with p.open(newline="") as f:
-        rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
+        prior = {r["ccn"]: r["domains"] for r in csv.DictReader(f) if r["source"] == "inferred"}
 
     def retry_check(h, prior):
         c = h["ccn"]
@@ -279,7 +279,7 @@ def main():
         return check(sess, h, cross.get(c, []), dom_states), gone
 
     ex = ThreadPoolExecutor(max_workers=a.workers)
-    futs = {ex.submit(retry_check, h, rows.get((h["ccn"], "inferred"), {}).get("domains", "")): h["ccn"]
+    futs = {ex.submit(retry_check, h, prior.get(h["ccn"], "")): h["ccn"]
             for _, h in targets.iterrows()}
     found, retired, t0 = {}, {}, time.time()
     try:
@@ -309,10 +309,6 @@ def main():
             continue
         if rows_ev.get(c, {}).get("domain") in domains:
             del rows_ev[c]
-        row = rows[c, "inferred"]
-        row["domains"] = " ".join(d for d in row["domains"].split() if d not in domains)
-        if not row["domains"]:
-            del rows[c, "inferred"]
     for c, r in found.items():
         rows_ev[c] = {"ccn": c, "name": names.at[c, "name"], "city": names.at[c, "city"],
                       "state": names.at[c, "state"], **r}
@@ -321,6 +317,14 @@ def main():
         w.writeheader()
         for c in sorted(rows_ev):
             w.writerow(rows_ev[c])
+    with p.open(newline="") as f:
+        rows = {(r["ccn"], r["source"]): r for r in csv.DictReader(f)}
+    for c, domains in retired.items():
+        row = rows.get((c, "inferred"))
+        if row and domains and c not in found:
+            row["domains"] = " ".join(d for d in row["domains"].split() if d not in domains)
+            if not row["domains"]:
+                del rows[c, "inferred"]
     for c, r in found.items():
         rows[(c, "inferred")] = {"ccn": c, "domains": r["domain"], "source": "inferred"}
     with p.open("w", newline="") as f:
