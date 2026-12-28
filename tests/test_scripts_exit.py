@@ -127,3 +127,51 @@ run_then_exit(main)
     result = __import__("subprocess").run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
     assert result.returncode == expected
     assert time.monotonic() - started < 15
+
+
+def test_expired_fetch_holds_admission_until_it_finishes(monkeypatch):
+    release = threading.Event()
+    started = []
+
+    def fetch(sess, url, **kwargs):
+        started.append(url)
+        release.wait(3)
+        return url
+
+    monkeypatch.setattr(find_websites, "_FETCH_SLOTS", threading.BoundedSemaphore(1))
+    monkeypatch.setattr(find_websites, "_FETCH_SECONDS", 0.15)
+    monkeypatch.setattr(find_websites.http, "fetch_text", fetch)
+    try:
+        assert find_websites._get(None, "one", 1) is None
+        assert find_websites._get(None, "two", 1) is None
+        assert started == ["one"]
+    finally:
+        release.set()
+    assert find_websites._get(None, "three", 1) == "three"
+
+
+def test_failed_submission_does_not_consume_a_fetch_slot(monkeypatch):
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(find_websites, "_FETCH_SLOTS", slots)
+    with ThreadPoolExecutor(max_workers=1) as closed_pool:
+        pass
+    monkeypatch.setattr(find_websites, "_FETCH_POOL", closed_pool)
+    with pytest.raises(RuntimeError):
+        find_websites._get(None, "one", 1)
+    assert slots.acquire(blocking=False)
+
+
+def test_unrelated_www_listing_does_not_hide_matching_bare_host(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+
+    def get(sess, url, max_bytes):
+        calls.append(url)
+        name = "Other Facility" if "//www." in url else "New General"
+        return SimpleNamespace(status=200, body=f"location-name: {name}\nmrf-url: https://example.org/file.csv".encode())
+
+    monkeypatch.setattr(find_websites, "_get", get)
+    for name, expected_calls in [("New General", 2), ("Other Facility", 1)]:
+        calls.clear()
+        assert find_websites.hpt_names(None, "example.org", {"name": name, "city": "Town"}) == name
+        assert len(calls) == expected_calls

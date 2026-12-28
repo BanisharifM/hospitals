@@ -35,6 +35,7 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from pathlib import Path
+from threading import BoundedSemaphore
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
@@ -98,16 +99,27 @@ def resolves(domain: str) -> bool:
     return False
 
 
+_FETCH_LIMIT = 64
+_FETCH_SECONDS = 30
+_FETCH_POOL = ThreadPoolExecutor(max_workers=_FETCH_LIMIT)
+_FETCH_SLOTS = BoundedSemaphore(_FETCH_LIMIT)
+
+
 def _get(sess, url: str, max_bytes: int):
-    """fetch_text with a hard 30 s deadline, so a slow-drip server can't hold a worker."""
-    one = ThreadPoolExecutor(max_workers=1)
-    fut = one.submit(http.fetch_text, sess, url, max_bytes=max_bytes, timeout=15)
+    deadline = time.monotonic() + _FETCH_SECONDS
+    if not _FETCH_SLOTS.acquire(timeout=_FETCH_SECONDS):
+        return None
     try:
-        return fut.result(timeout=30)
+        fut = _FETCH_POOL.submit(http.fetch_text, sess, url, max_bytes=max_bytes, timeout=15)
+    except RuntimeError:
+        _FETCH_SLOTS.release()
+        raise
+    # The caller can time out before the underlying request finishes.
+    fut.add_done_callback(lambda _: _FETCH_SLOTS.release())
+    try:
+        return fut.result(timeout=max(0, deadline - time.monotonic()))
     except TimeoutError:
         return None
-    finally:
-        one.shutdown(wait=False)
 
 
 def page_text(sess, domain: str) -> str:
@@ -157,7 +169,6 @@ def hpt_names(sess, domain: str, h) -> str:
             for e in hpttxt.parse(http.decode_text(f.body)).entries:
                 if hospital_score(h["name"], h["city"], e.location_name) >= 0.8:
                     return e.location_name
-            return ""
     return ""
 
 
