@@ -15,15 +15,11 @@ DATASET = "ein,a\n" + "".join(f"{i:09d},x\n" for i in range(20))
 class Failing:
     """A response that says the server failed."""
     status_code = 503
-    ok = False
     text = "RETURN_TYPE,XML_BATCH_ID,OBJECT_ID\n"
     headers = {}
 
     def raise_for_status(self):
         pass
-
-    def json(self):
-        return []
 
 
 @pytest.fixture(autouse=True)
