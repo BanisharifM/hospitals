@@ -49,10 +49,11 @@ function statusOf(r) {
   return "amber";
 }
 
-function fileOf(r) {
+function fileOf(r, nameCase) {
   const size = parseFloat(r.mrf_size_mb);
+  const locations = String(r.location_name ?? "").split(";").map((s) => s.trim()).filter(Boolean);
   return {
-    locations: String(r.location_name ?? "").split(";").map((s) => s.trim()).filter(Boolean),
+    locations, name: nameCase(locations.find((n) => !ADDRESS_LIKE.test(n))),
     sourceUrl: webUrl(r.source_page_url),
     rawUrl: r.mrf_url,
     url: webUrl(r.mrf_url),
@@ -62,7 +63,7 @@ function fileOf(r) {
     httpCode: String(r.mrf_http_status ?? "").split(".")[0],
     viaGet: /^GET/.test(r.mrf_check_method || ""),
     matchStatus: r.match_status || "",
-    confidence: +r.confidence || 0,
+    confidence: r.confidence === "" || r.confidence == null ? null : +r.confidence,
     raw: r,
   };
 }
@@ -74,16 +75,16 @@ export function buildHospitals(data) {
   const byCcn = new Map();
   for (const r of rows) {
     if (!byCcn.has(r.ccn)) byCcn.set(r.ccn, { base: r, files: [] });
-    if (r.mrf_url) byCcn.get(r.ccn).files.push(fileOf(r));
+    if (r.mrf_url) byCcn.get(r.ccn).files.push(fileOf(r, nameCase));
   }
   return [...byCcn.values()].map(({ base: r, files }, id) => {
     const status = statusOf(r);
-    const listed = files.map((f) => f.locations[0]).find((n) => n && !ADDRESS_LIKE.test(n)) || "";
+    const listed = files.find((f) => f.name)?.name || "";
     const eins = [...new Set((files.length ? files.map((f) => f.raw) : [r]).map((x) => x.ein).filter(Boolean))];
-    const confidences = files.map((f) => f.confidence).filter((n) => n > 0);
+    const confidences = files.map((f) => f.confidence).filter((n) => n != null);
     const confidence = confidences.length ? Math.max(...confidences) : +r.confidence || 0;
     const h = {
-      id, ccn: r.ccn, name: nameCase(r.name), fileName: nameCase(listed), posName: r.pos_name,
+      id, ccn: r.ccn, name: nameCase(r.name), fileName: listed, posName: r.pos_name,
       state: r.state, city: r.city, address: r.address, zip: r.zip,
       type: r.facility_type, typeLabel: own(TYPE_LABELS, r.facility_type) || r.facility_type,
       ownership: r.ownership, beds: +r.beds || 0, campuses: +r.n_campuses || 0,
@@ -163,8 +164,9 @@ const PER_FILE = new Set(["hpt_txt_domain", "hpt_txt_url", "hpt_txt_access_issue
 export function exportRows(hospitals) {
   const rows = [EXPORT_COLUMNS];
   for (const h of hospitals) {
-    const shared = { ...h.raw, name: h.fileName || h.name, cms_name: h.raw.name, ein: h.eins.join(" "), npis: h.npis.join(" "), confidence: h.confidence || "" };
+    const shared = { ...h.raw, cms_name: h.raw.name, ein: h.eins.join(" "), npis: h.npis.join(" "), confidence: h.confidence || "" };
     for (const f of h.files.length ? h.files : [null]) {
+      shared.name = f?.name || h.name;
       rows.push(EXPORT_COLUMNS.map((k) => (f && PER_FILE.has(k) ? f.raw[k] : shared[k])));
     }
   }

@@ -45,9 +45,10 @@ function filesCell(h) {
 }
 
 function confidenceCell(h) {
-  if (!h.confidence) return dash;
-  const level = confidenceLevel(h.confidence);
-  return `<span class="meter" title="${level} confidence"><i><b style="width:${h.confidence}%;background:${CONFIDENCE_COLORS[level]}"></b></i>${h.confidence}</span>`;
+  const score = h.files[0]?.confidence;
+  if (score == null) return dash;
+  const level = confidenceLevel(score);
+  return `<span class="meter" title="${level} confidence"><i><b style="width:${score}%;background:${CONFIDENCE_COLORS[level]}"></b></i>${score}</span>`;
 }
 
 export function einHtml(e, h, lists) {

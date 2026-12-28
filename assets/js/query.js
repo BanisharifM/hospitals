@@ -23,7 +23,7 @@ export const SORTERS = {
   files: (h) => h.files.length || "",
   size: (h) => (Number.isNaN(h.files[0]?.sizeMb) ? "" : h.files[0]?.sizeMb ?? ""),
   modified: (h) => h.files[0]?.modified || "",
-  confidence: (h) => h.confidence || "",
+  confidence: (h) => h.files[0]?.confidence ?? "",
   match: (h) => h.matchStatus,
   pos: (h) => h.posName,
 };

@@ -5,9 +5,9 @@ import { STATUS, einLink, confidenceLevel } from "./model.js";
 import { badge, careCompareUrl, einHtml } from "./table.js";
 
 const EXPLANATIONS = {
-  pass: "A live cms-hpt.txt at the hospital's website lists this hospital.",
-  amber: "We could not confirm either way: the website refused automated access, is not known yet, or the match is uncertain.",
-  fail: "The website has no cms-hpt.txt, its file does not list this hospital, or the price file link returns an error.",
+  pass: "A live cms-hpt.txt lists this hospital with a match confidence of at least 60 and a usable price file link.",
+  amber: "We could not confirm either way: the website refused automated access, is not known yet, or the listing or price file link could not be confirmed.",
+  fail: "The hospital website has no cms-hpt.txt, its listing omits the hospital, or every listed price file returns HTTP 404 or 410. API links alone and uncertain server responses do not establish that files are missing.",
   exempt: "Federal hospitals and hospitals run by an Indian Health Program (IHS or a tribe) are exempt from the rule.",
 };
 const FILES_SHOWN = 3;
@@ -31,6 +31,7 @@ function fileCard(f) {
     ["Location name", places],
     ["Source page", f.sourceUrl ? ext(f.sourceUrl, "Hospital's price page") : ""],
     ["Match", esc(f.matchStatus)],
+    ["Confidence", f.confidence == null ? "" : `${f.confidence}/100`],
   ])}</div>`;
 }
 
@@ -83,9 +84,9 @@ export function drawerHtml(h, ctx) {
       ${h.webSources.length ? `<ul class="src-list">${h.webSources.map((s) => {
         const read = s.domains.includes(h.domain);
         return `<li class="${read ? "read" : ""}">${read ? "✓ " : ""}${esc(s.label)}: ${esc(s.domains.join(" "))}</li>`;
-      }).join("")}</ul><p class="muted small-print">✓ marks the website whose cms-hpt.txt was read${txt ? ` (${ext(txt, "open it")})` : ""}.</p>` : '<p class="muted flush">No source gave a website for this hospital.</p>'}
+      }).join("")}</ul><p class="muted small-print">✓ marks the selected website${txt ? ` (${ext(txt, "open cms-hpt.txt")})` : ""}.</p>` : '<p class="muted flush">No source gave a website for this hospital.</p>'}
       ${records ? `<p class="small-print">${records}</p>` : ""}
-      ${h.confidence ? `<div class="conf-row"><span class="meter"><i style="width:120px"><b style="width:${h.confidence}%;background:${CONFIDENCE_COLORS[level]}"></b></i></span><span><strong>${h.confidence}</strong>/100 confidence · ${level}</span></div>` : ""}
+      ${h.confidence ? `<div class="conf-row"><span class="meter"><i style="width:120px"><b style="width:${h.confidence}%;background:${CONFIDENCE_COLORS[level]}"></b></i></span><span><strong>${h.confidence}</strong>/100 best match confidence · ${level}</span></div>` : ""}
     </section>
     <p class="muted small-print">Wrong website or flag? <a href="https://github.com/Moqri-Lab/hospitals/issues" target="_blank" rel="noopener">Report it on GitHub</a> with the CCN.</p>
   </div>`;

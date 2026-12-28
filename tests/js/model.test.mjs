@@ -166,3 +166,14 @@ test("#18: possibly exempt hospitals keep their result but are counted on their 
   assert.deepEqual([nation.total, nation.covered, nation.exempt, nation.mayBeExempt, nation.pass, nation.fail], [3, 1, 1, 1, 1, 0]);
   assert.equal(nation.pct, 1);
 });
+
+test("CSV names come from each file, with a CMS fallback for addresses", () => {
+  const locations = ["NORTH CAMPUS", "SOUTH CAMPUS", "123 Main Street", ""];
+  const [cols, ...rows] = exportRows(build(locations.map((location_name, i) => row({
+    name: "GENERAL HOSPITAL", mrf_url: `https://example.org/${i}`, location_name,
+  }))));
+  const values = (key) => rows.map((r) => r[cols.indexOf(key)]);
+  assert.deepEqual(values("name"), ["North Campus", "South Campus", "General Hospital", "General Hospital"]);
+  assert.deepEqual(values("location_name"), locations);
+  assert.ok(values("cms_name").every((name) => name === "GENERAL HOSPITAL"));
+});
