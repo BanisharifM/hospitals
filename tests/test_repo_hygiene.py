@@ -4,8 +4,23 @@ from pathlib import Path
 from hpthub.http import USER_AGENT
 
 ROOT = Path(__file__).resolve().parent.parent
-TEXT_FILES = [p for pattern in ("*.py", "*.yml", "*.md", "*.html") for p in ROOT.rglob(pattern)
-              if ".venv" not in p.parts and ".git" not in p.parts and "data" not in p.parts]
+
+
+def text_files(root):
+    extensions = {".py", ".yml", ".md", ".html", ".js", ".mjs", ".css", ".sh"}
+    return [p for p in root.rglob("*") if p.suffix in extensions and p.is_file()
+            and not {".venv", ".git", "data"}.intersection(p.relative_to(root).parts)]
+
+
+def test_text_sources_are_relative_to_the_checkout(tmp_path):
+    root = tmp_path / "data" / "checkout"
+    root.mkdir(parents=True)
+    sources = [root / f"source.{ext}" for ext in ("py", "js", "mjs", "css", "sh")]
+    for p in sources:
+        p.touch()
+    (root / "data").mkdir()
+    (root / "data" / "published.js").touch()
+    assert set(text_files(root)) == set(sources)
 
 
 def test_the_crawler_user_agent_links_to_this_repo():
@@ -14,7 +29,7 @@ def test_the_crawler_user_agent_links_to_this_repo():
 
 def test_no_file_points_to_the_old_repo_name():
     old_name = "moqri/" + "hpt-hub"  # built in two parts so this file does not match itself
-    stale = [str(p.relative_to(ROOT)) for p in TEXT_FILES if old_name in p.read_text(errors="ignore")]
+    stale = [str(p.relative_to(ROOT)) for p in text_files(ROOT) if old_name in p.read_text(errors="ignore")]
     assert stale == []
 
 
